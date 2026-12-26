@@ -7,12 +7,13 @@ const climates=[
  ['#76b5ba','#ffe8a4','#93b788','#3f8d74','#68b1a6','#235953','#1a443b'],
  ['#142341','#8463a1','#4f5890','#394578','#454e84','#182643','#162743']
 ];
-function paintCover(ch){
-  const cv=$('cover'),parent=cv.parentNode;
-  const w=960,h=round(w*parent.clientHeight/max(1,parent.clientWidth));
+function paintCover(ch,cv=$('cover')){
+  const parent=cv.parentNode;
+  const backdrop=cv.id==='vista';
+  const w=backdrop?min(940,max(400,parent.clientWidth)):960,h=round(w*parent.clientHeight/max(1,parent.clientWidth));
   if(h<20)return;
   cv.width=w;cv.height=h;
-  const g=cv.getContext('2d'),r=rngFrom(ch+87),colors=climates[ch];
+  const g=cv.getContext('2d',{willReadFrequently:true}),r=rngFrom(ch+87),colors=climates[ch];
   const [zen,haz,far,near,water,bottom,bush]=colors,hy=h*.59,s=min(1,h/681),night=ch===5||ch===3;
   g.fillStyle=lin(g,0,0,0,hy,zen,haz);g.fillRect(0,0,w,h);
   if(night){
@@ -174,5 +175,5 @@ function paintCover(ch){
       oval(g,side+dx*v,hy+170*s+v*.42*s,30*s+28*r(),58*s+43*r(),[bush,near,'#639354'][j%3],dx*(.34+r()))
     }
   }
-  flecks(g,w,h,15,43+ch)
+  if(!backdrop)flecks(g,w,h,12,43+ch)
 }

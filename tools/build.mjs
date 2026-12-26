@@ -38,7 +38,7 @@ function embedded(consoleMode){
       if(bootConfig.raw)restore();else startJob(bootConfig.variant%4);
       if(finished)sendToBook({finished:true,flags,times:stepTimes});
       if(bootConfig.sound)el('sound').click();
-      sendToBook({ready:true});
+      requestAnimationFrame(()=>requestAnimationFrame(()=>sendToBook({ready:true})));
     `);
     s=edit(s,'renderUI();layoutDevice();saveState()','renderUI();layoutDevice();saveState();sendToBook({finished:true,flags,times:stepTimes})');
   }else{
@@ -53,7 +53,7 @@ function embedded(consoleMode){
       beginStage(savedStage);
       if(revealed)sendToBook({finished:true,quality:stage===2?chain>=3:firstTouch,strokes:stage===2?film.strokes:strokes});
       if(bootConfig.sound)el('sound').click();
-      sendToBook({ready:true});
+      requestAnimationFrame(()=>requestAnimationFrame(()=>sendToBook({ready:true})));
     `);
     s=edit(s,"if(e.code==='KeyA'){if(!e.repeat)el('albumButton').click();return}","if(e.code==='KeyA')return;");
     s=edit(s,"if(revealed&&e.code==='Enter'){if(!e.repeat)again();return}","if(revealed&&e.code==='Enter')return;");

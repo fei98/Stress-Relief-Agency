@@ -1,6 +1,6 @@
 # 解压事务所
 
-一款以物品触感和玩法成长为核心的手机解压游戏。玩家在自己的小店里接下委托，拆开包装、清洗旧物、回收材料，再把它们做成能放进店里的新物件。
+一款可以用单指操作的解压解谜游戏。玩家从一间海边邮局出发，帮客人拆包、分信、接通水路、修复掌机、操纵皮影，最后把纸船送回港口。
 
 **纸船归航 · 六章 30 关试玩版**
 
@@ -37,7 +37,8 @@ node --test tests/catalog.test.cjs tests/machines.test.cjs tests/routes.test.cjs
 
 ```sh
 python tests/playthrough.py
-python tests/playthrough.py --levels 6,15,17,30 --point --width 1280 --height 800
+python tests/playthrough.py --point --width 1280 --height 820
+python tests/playthrough.py --continuity
 ```
 
 ## 从哪里开始读
@@ -60,6 +61,9 @@ python tests/playthrough.py --levels 6,15,17,30 --point --width 1280 --height 80
 
 第一次揭开包装是为了看看里面装着什么。下次接到翻新委托，玩家可以保留旧标签，或揭下它做成装饰画。熟悉的动作开始影响物品的去向和店里的陈设。
 
-第一轮建议先用透明胶带、湿海绵和带污渍的物件分别验证剥离、挤压和清洗。等这三种反馈在手机上经得起静音试玩，再用一小组连续委托检验玩家是否愿意主动尝试新玩法。
+## 核对重点
 
-下一次核对可以直接从 [TAP-01 至 TAP-04](docs/implementation-checklist.md#tech-tape) 开始，在清单末尾的[记录模板](docs/implementation-checklist.md#check-evidence)中留下观察结果。
+- 第 6 关接纳多种配平方式。第 13 关普通通关和无泄漏挑战可以采用不同的操作顺序。第 17、20 关分别体验独立关节和联动关节。
+- 在第 15 关复测[胶带表现](docs/implementation-checklist.md#tech-tape)，或在第 30 关验证多步骤之间的保存与恢复。
+- `--continuity` 会检查零星过关、两次成绩合并、多页面保存不同关卡、提示和重试、替代航线及恢复进度。
+- 浏览器回放用于核对可达性。真机的手指遮挡、发热、触感和真实玩家的首玩用时、复玩意愿需另测。

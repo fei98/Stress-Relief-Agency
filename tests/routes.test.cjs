@@ -174,11 +174,17 @@ test('turn layouts and every solution step',()=>{
   assert.equal(p27.targets.length,3);
   assert.ok(p27.solution.length<=6);
 
-  const mirrorCounts={14:3,20:4,28:5,30:6};
+  const mirrorCounts={14:3,20:5,28:7,30:10};
   for(const level of MIRROR_LEVELS){
     const b=RouteKit.turns(level);
     assert.equal(b.cells.filter(v=>v>0).length,mirrorCounts[level]);
     assert.equal(b.targets.length,1);
+    if(level!==14){
+      const flipAll=plain(b);
+      flipAll.cells=flipAll.cells.map(c=>rotate('mirror',c,1));
+      assert.equal(RouteKit.trace(flipAll).done,false);
+      assert.ok(RouteKit.trace(solved(b)).lit.some(i=>b.cells[i]>0&&!b.solution.some(step=>step[0]===i)));
+    }
   }
   assert.equal(RouteKit.turns(30).n,6);
 });

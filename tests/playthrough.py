@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / "game"/"levels.json").read_text(encoding="utf-8"))["levels"]
 parser=argparse.ArgumentParser()
+parser.add_argument("--continuity",action="store_true")
 parser.add_argument("--levels", default="1-30")
 parser.add_argument("--output", type=Path)
 parser.add_argument("--url", default=(ROOT/'index.html').as_uri())
@@ -66,14 +67,18 @@ def forceWait(n,k):
     wait("([id,k])=>{const a=JSON.parse(localStorage.getItem('sra.logbook.v2')).drafts[id];return a && a.k===k && !a.solved}",[n,k])
     page.wait_for_timeout(90)
 def newLevel(n):
+    expected=(draft(n) or {}).get('k',0)
     if not page.locator('#home').is_visible():page.locator('#back').click()
     page.locator('#all').click()
     page.locator('#sheet [data-order="'+str(n)+'"]').click()
     page.locator('[data-action=start]').click()
-    forceWait(n,0)
+    forceWait(n,expected)
 def prize(n):
+    if n<=3:
+        wait("n=>JSON.parse(localStorage.getItem('sra.logbook.v2')).drafts[n]?.embedded?.raw!=null",n,16000)
+        page.wait_for_timeout(220)
     c=middle('#find')
-    track([c,(c[0]+(76 if c[0]<opts.width/2 else -76),c[1])])
+    track([c,(c[0]+(76 if c[0]<opts.width/2 else -76),c[1])],6)
     check(draft(n)['found'],('not collected',n))
 def nearestYellow():
     im=cv2.imdecode(np.frombuffer(page.screenshot(scale='css'),np.uint8),1)
@@ -97,7 +102,11 @@ def cardXY():
     matrix=cv2.getPerspectiveTransform(np.float32([[0,0],[1,0],[0,1.2],[1,1.2]]),np.float32(pts))
     return lambda x,y:tuple(map(float,cv2.perspectiveTransform(np.float32([[[x,y]]]),matrix)[0,0]))
 def openBox(single=False):
-    tips=nearestYellow()
+    for attempt in range(24):
+        tips=nearestYellow()
+        if len(tips)>=(1 if single else 2):break
+        page.wait_for_timeout(200)
+    check(len(tips)>=(1 if single else 2),('Grip was not rendered',tips))
     if not single:
         left,bottom=tips
         track([left,(opts.width-10,left[1])],8)
@@ -111,7 +120,13 @@ def embedded(n):
     shot('level-%02d-1'%n)
     if n<=2:openBox(n==1)
     if n==3:
-        pos=cardXY()
+        for attempt in range(16):
+            try:
+                pos=cardXY()
+                break
+            except (ValueError,AssertionError):
+                page.wait_for_timeout(200)
+        else:raise AssertionError("Card surface did not appear")
         track([pos(.24,.29),pos(1.03,.238)],9)
         track([pos(.80,.73),pos(-.03,.835)],9)
     if n==15:repair(frame)
@@ -240,20 +255,116 @@ def play(n,k,name):
         page.wait_for_timeout(170)
         current=draft(n)
         check(current is None or current['k']!=k or current['solved'],('Incomplete step',n,k,name))
+def continuity(browser):
+    """Exercise ordinary completion, alternative solutions and tab-safe storage."""
+    global page,peer
+    original=page
+    # Leave a different commission in progress in a second tab.
+    other=original.context.new_page()
+    other.set_default_timeout(4000)
+    other.goto(opts.url)
+    page=other
+    peer=other.context.new_cdp_session(other)
+    newLevel(6)
+    drag((157,658),(452,350))
+    first=draft(6)['s']['pos']
+    check(first[0]==1,first)
+    page=original
+    peer=original.context.new_cdp_session(original)
+    newLevel(8)
+    middle_cut=real((360,277))
+    for _ in range(11):
+        event("Start",*middle_cut)
+        event("End")
+    check(not draft(8)['s']['cuts'],'Tapping cut a block')
+    # One miss and a solution reveal deliberately forfeit optional stars.
+    page.locator('#hint').click()
+    page.locator('[data-action=answer]').click()
+    page.locator('#sheet .yellow[data-action=close]').click()
+    drag((300,270),(300,588))
+    play(8,0,'slice')
+    page.locator('#sheet [data-action=next]').wait_for()
+    check(saved()['entries']['8']['stars']==[False]*5,'Plain completion should work with no stars')
+    page.locator('[data-action=next]').click()
+    page.locator('[data-action=start]').click()
+    forceWait(9,0)
+    check(draft(6)['s']['pos']==first,'Other tab lost its draft')
+    page.locator('#back').click()
+    newLevel(8)
+    prize(8)
+    page.locator('#hint').click()
+    page.locator('[data-action=answer]').click()
+    page.locator('#sheet .yellow[data-action=close]').click()
+    play(8,0,'slice')
+    page.locator('#sheet [data-action=next]').wait_for()
+    page.locator('#sheet [data-seal]:not([data-seal="火焰"])').first.click()
+    check(not saved()['entries']['8']['stars'][4],'Wrong seal credited')
+    page.locator('[data-seal="火焰"]').click()
+    check(saved()['entries']['8']['stars']==[True,True,True,False,True],saved())
+    page.locator('#sheet [data-action=retry]').click()
+    forceWait(8,0)
+    page.locator('#hint').click()
+    page.locator('[data-action=answer]').click()
+    page.locator('#sheet [data-action=reset]').click()
+    forceWait(8,0)
+    check(not draft(8)['assisted'],'Retry must clear help on this step')
+    drag((299,270),(299,580))
+    play(8,0,'slice')
+    page.locator('#sheet [data-action=next]').wait_for()
+    check(all(saved()['entries']['8']['stars']),'Stars did not merge across runs')
+    page.locator('#sheet [data-action=home]').click()
+    page=other
+    peer=other.context.new_cdp_session(other)
+    page.reload()
+    page.locator('#resume').wait_for()
+    check(all(saved()['entries']['8']['stars']),'Older tab overwrote a newer completion')
+    newLevel(6)
+    check(draft(6)['s']['pos']==first,'Reload lost first weight')
+    drag((360,658),(84,350))
+    drag((563,658),(544,350))
+    page.locator('#sheet [data-action=next]').wait_for()
+    page.locator('#sheet [data-action=home]').click()
+    page=original
+    peer=original.context.new_cdp_session(original)
+    page.reload()
+    page.locator('#resume').wait_for()
+    check(saved()['entries']['6']['done'] and saved()['entries']['8']['done'],'Merged progress is incomplete')
+    newLevel(5)
+    play(5,0,'rub')
+    forceWait(5,1)
+    # This valid alternative to the sample path takes a shorter route.
+    s=draft(5)['s']
+    size=s['n']
+    step=594/size
+    at=lambda i:(360+((i%size)-(size-1)*.5)*step,396+((i//size)-(size-1)*.5)*step)
+    track([real(at(i)) for i in [0,4,5]])
+    original.reload()
+    page.locator('#resume').wait_for()
+    newLevel(5)
+    forceWait(5,1)
+    check(draft(5)['s']['line']==[0,4,5],'Partial route lost')
+    track([real(at(i)) for i in [5,6,10,14,15]])
+    page.locator('#sheet [data-action=next]').wait_for()
+    check(saved()['entries']['5']['done'],'Alternate route rejected')
+    check(not errors,errors)
+    print('PASS zero-star progression, independent hint reset, cross-run awards, multi-tab merge, partial route and alternate path',flush=True)
 def picks():
     for part in opts.levels.split(','):
         a,_,b=part.partition('-')
         yield from range(int(a),int(b or a)+1)
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=p.chromium.executable_path)
-    page=browser.new_page(viewport={'width':opts.width,'height':opts.height},has_touch=not opts.point,is_mobile=not opts.point,reduced_motion="reduce")
+    context=browser.new_context(viewport={'width':opts.width,'height':opts.height},has_touch=not opts.point,is_mobile=not opts.point,reduced_motion="reduce")
+    page=context.new_page()
     peer=page.context.new_cdp_session(page)
     page.set_default_timeout(5500)
     page.on('pageerror',lambda ex:errors.append(str(ex)))
     page.on('console',lambda msg:errors.append(msg.text) if msg.type=='error' else None)
     page.goto(opts.url,wait_until='load')
+    n=0
     try:
-        for n in picks():
+        if opts.continuity:continuity(browser)
+        for n in ([] if opts.continuity else picks()):
             newLevel(n)
             if n!=15:prize(n)
             if n in (1,2,3,15):embedded(n)

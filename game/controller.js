@@ -1,6 +1,6 @@
 
 // Shared input, persistence and scene transitions. A tap never counts as a drag.
-let audio=null,didLayout=false,token=0,effects=[],lastDraw=0,abortScene=null;
+let audio=null,effects=[],vistaFrame='';
 const frameLevel=()=>[1,2,3,15].includes(L.id);
 const stat=()=>R.metrics[R.k];
 function metric(){return {moves:0,errors:0,first:null,chain:0}}
@@ -41,7 +41,7 @@ function burst(x,y,n=15,color=GOLD){
 }
 function solve(){
   if(advanceAt||R.finished)return;
-  R.solved=true;advanceAt=performance.now()+(reduced?520:1350);
+  elapsed();R.solved=true;advanceAt=performance.now()+(reduced?520:1350);
   burst(360,366,28);beep('collect');
   feedback();persist();wake()
 }
@@ -54,6 +54,8 @@ function enter(id,replay=false){
   const saved=replay?null:currentDraft(id);
   R=saved||{k:0,s:null,metrics:L.steps.map(metric),found:false,assisted:false,seal:false,
     time:0,variant:e.plays,previous:countOf(L.id),embedded:{},finished:false,solved:false};
+  if(!R.stepTimes)R.stepTimes=L.steps.map((_,i)=>i===R.k?R.time:0);
+  if(R.assisted&&!R.metrics.some(m=>m.helped))R.metrics[R.k].helped=true;
   db.drafts[id]=R;
   $('num').textContent=zero(L.id);$('levelName').textContent=L.name;
   app.style.backgroundColor=climates[db.chapter][6];lastTime=performance.now();
@@ -63,7 +65,8 @@ function startStep(){
   clearTransition();Q=null;effects=[];dropScene();
   T=L.steps[R.k].split('.')[0];
   const legacy=frameLevel();
-  $('embed').hidden=!legacy;canvas.hidden=legacy;
+  $('hint').disabled=false;
+  $('embed').hidden=!legacy;canvas.hidden=legacy;$('vista').hidden=legacy;
   $('progress').innerHTML=L.steps.map((v,i)=>'<i class="'+(i<R.k?'past':i===R.k?'now':'')+'"></i>').join('');
   $('find').hidden=R.found||L.id===15;
   $('playFoot').classList.toggle('embedded',legacy);
@@ -85,7 +88,7 @@ function startStep(){
 }
 function resetStep(){
   cancelDrag();clearTransition();R.s=null;R.solved=false;R.metrics[R.k]=metric();
-  screen='play';
+  screen='play';R.assisted=R.metrics.some(m=>!!m.helped);
   if(L.id===15){send('reset');return}
   if(frameLevel())R.embedded={};
   startStep()
@@ -93,10 +96,11 @@ function resetStep(){
 function stepForward(){
   advanceAt=0;R.solved=false;
   if(R.k===L.steps.length-1){completed();return}
-  R.k++;R.s=null;startStep()
+  R.k++;R.s=null;lastTime=performance.now();startStep()
 }
 function feedback(){
   if(!engine||!active||!R)return;
+  $('hint').disabled=!!R.solved;
   const a=engine.guide(S);
   const act=L.actions.split('／')[R.k];
   $('goal').textContent=R.solved?'✓ '+act+'完成':a[0];
@@ -104,21 +108,21 @@ function feedback(){
   canvas.setAttribute('aria-label',act+'。'+a[0]+'。'+a[1])
 }
 function hint(answer=false){
-  if(L.id===15)return;
+  if(L.id===15||R.solved||R.finished)return;
   const tips=[
     ['黄色拉片能让胶带先翘起。','从黄色拉片按住不松，顺着纸箱中缝一直往上拉到另一端。'],
     ['看交叉处完整连续的是哪一层。','先拉交叉处压在上面的那条，沿箭头方向揭到底。红条是横拉，透明条是向上拉。'],
     ['气泡相碰能合为一团。','找出能串起来的三颗，拖第一颗穿过后两颗直到离开卡片边缘。余下两颗再一起推出去。']
   ];
   const [a,b,c,d]=frameLevel()?['','',...tips[L.id-1]]:engine.guide(S);
-  if(answer){R.assisted=true;persist()}
+  if(answer){R.assisted=true;stat().helped=true;persist()}
   screen='hint';
   popDialog(answer?'分步解法':'观察线索',L.name+' · '+L.actions.split('／')[R.k],
     '<p class="intro">'+(answer?d:c)+'</p><p class="tips">'+(answer?'解法以本步初始状态为准。可以重置这一步，前面的进度会保留。':'查看分步解法只会影响本次独立解谜星，其他目标仍可获得。')+'</p>'+
     actions(answer?btn('重试这步','reset','pale'):btn('看分步解法','answer','pale'),btn('继续玩','close')))
 }
 function dropScene(){
-  token++;if(child)child.remove();child=null;$('embed').replaceChildren()
+  if(child)child.remove();child=null;$('embed').replaceChildren()
 }
 function send(action){child?.contentWindow?.postMessage({channel:'sra-v2',action,on:!!db.sound},'*')}
 function loadScene(){
@@ -141,13 +145,15 @@ addEventListener('message',ev=>{
     if(L.id===15){
       const f=d.flags;R.special=[f.peel,f.precise,f.film,f.bright,f.photo].map(Boolean);R.times=d.times
     }else R.metrics[0]={moves:d.strokes,errors:0,first:!!d.quality,chain:d.quality?3:0};
-    R.solved=true;persist();advanceAt=performance.now()+(L.id===15?2000:1430);wake()
+    elapsed();R.solved=true;$('hint').disabled=true;persist();advanceAt=performance.now()+(L.id===15?2000:1430);wake()
   }
 });
 function sizeBoard(){
   if(!active||!engine)return;
   const a=$('stageArea').getBoundingClientRect(),k=min(a.width/720,a.height/810);
   if(k<=0)return;
+  const key=[db.chapter,a.width,a.height].join(',');
+  if(key!==vistaFrame){paintCover(db.chapter,$('vista'));vistaFrame=key}
   const px=min(2.7,devicePixelRatio||1);
   canvas.style.width=720*k+'px';canvas.style.height=810*k+'px';
   canvas.width=round(720*k*px);canvas.height=round(810*k*px);wake()

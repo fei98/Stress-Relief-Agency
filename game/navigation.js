@@ -134,7 +134,7 @@ function dirAt(a,dir,f){
 }
 function turnDescribe(b,solution){
   if(!solution&&L.id===13)return '三通下面是破口。先隔离它，再接通入口，才能拿到无泄漏星。右滑顺转，左滑逆转。';
-  if(!solution)return b.kind==='pipe'?'从水源或电源顺着已亮的线路看，接口要面对面。拖动管件，右划顺时针，左划逆时针，拉长可转两格。':'光碰到镜面会转直角。找到光束最先转错的位置，横向拖动那片镜子。';
+  if(!solution)return b.kind==='pipe'?'从水源或电源顺着已亮的线路看，接口要面对面。拖动管件，右划顺时针，左划逆时针，拉长可转两格。':'光碰到镜面会转直角。顺着亮线找第一处转错方向的镜片。有些镜片本来就对，也有的偏离光路。';
   const order=L.id===13?[b.solution[1],b.solution[0],b.solution[2]]:b.solution;
   return '从初始状态开始。'+order.map(([i,q])=>'第'+(floor(i/b.n)+1)+'行第'+(i%b.n+1)+'列'+(q===3?'向左':q===2?'向右长拖半圈':'向右')).join('，')+'。'
 }
@@ -174,7 +174,11 @@ function turnsGraphic(g,b){
   for(const [a,c] of result.edges){
     const pts=[at(a),at(c)];
     g.save();shade(g,.5,0,10);g.shadowColor=glow;poly(g,pts,glow,isLight?6:7);
-    g.restore();poly(g,pts,'#fffde6',2.8)
+    g.restore();poly(g,pts,'#fffde6',2.8);
+    if(!reduced){
+      const f=(clock*1.12)%1;
+      dot(g,lerp(pts[0][0],pts[1][0],f),lerp(pts[0][1],pts[1][1],f),5.1,'#ffffd6')
+    }
   }
   const src=at(b.source);
   tactile(g,...src,r*.69,'#fee99a','#bf772f');
@@ -192,6 +196,7 @@ function turnsGraphic(g,b){
   textAt(g,result.leak?'开口朝着漏点，请转开':(isLight?'航灯':wire?'电轨':L.id===13?'气锁':'供水')+'　'+targets+' / '+b.targets.length+'　·　'+(isLight?'横拖翻转镜面':'左滑逆转　右滑顺转'),360,726,24,result.leak?'#ffb48a':CREAM)
 }
 const turnsHandler={
+  live:s=>RouteKit.trace(s).edges.length>0,
   init(id){return RouteKit.turns(id)},draw:turnsGraphic,
   guide(s){
     const light=s.kind==='mirror';
