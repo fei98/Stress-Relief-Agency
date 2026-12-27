@@ -22,16 +22,32 @@ function solve(){
   feedback();persist();wake()
 }
 
-function enter(id,replay=false){
+function enter(id,replay=false,route=''){
   if(!Campaign.canEnter(db,id) || account.switching)return;
   unlockAudio();
   if(active){cancelDrag();persist()}
   hideDialog();clearTransition();dropScene();pageMode(true);screen='play';
-  practiceSource=null;L=Campaign.level(id);db.last=L.id;db.chapter=Campaign.pageOf(id);
-  const saved=replay?null:currentDraft(id);
-  R=saved||{k:0,s:null,metrics:L.steps.map(metric),assisted:false,
+  const order=Campaign.level(id);
+  visitingWarehouse=!!(route==='warehouse'&&order.minimum&&recordFor(id).done);
+  const previous=recordFor(id);
+  const cards=!!(route==='cards' && order.artwork==='arcade' && previous.art &&
+    previous.work?.contacts && previous.work?.buttons);
+  const extra=!!((route==='extra'||cards) && order.extra && previous.done && !currentDraft(id) &&
+    (order.key!=='lemon-tart'||recordFor(id).art));
+  practiceSource=null;L=order;db.last=L.id;db.chapter=Campaign.pageOf(id);
+  const saved=replay||visitingWarehouse||extra?null:currentDraft(id);
+  R=saved||{k:extra?L.steps.indexOf(L.extra.start):0,s:null,crate:-1,work:{},extra,
+    metrics:L.steps.map(metric),assisted:false,
     time:0,variant:recordFor(id).plays,embedded:{},finished:false,solved:false,stepTimes:L.steps.map(()=>0)};
-  db.drafts[id]=R;
+  if(cards && extra){
+    R.k=order.steps.indexOf('arcade');
+    R.work=JSON.parse(JSON.stringify(previous.work));
+    for(let i=order.steps.indexOf(order.extra.start);i<R.k;i++)R.metrics[i].moves=1;
+    R.s=GAMES.arcade.validate(previous.art,true);
+    R.s.delivered=false;R.s.card=-1;
+    R.s.mask=R.s.mask.map(value=>value===7?0:value);
+  }
+  if(!visitingWarehouse)db.drafts[id]=R;
   $('num').textContent=zero(L.id);$('levelName').textContent=L.name;
   lastTime=performance.now();startStep()
 }
@@ -39,6 +55,15 @@ function enter(id,replay=false){
 function startStep(){
   clearTransition();Q=null;effects=[];dropScene();
   T=L.steps[R.k];
+  hideWarehouse();
+  $('reset').hidden=false;
+  $('levelName').textContent=L.name;
+  if(T==='box'){
+    if(R.crate===-1){showWarehouse();return}
+    $('rack').hidden=false;
+    $('levelName').textContent=Parcels.boxes[R.crate].name+'箱';
+  }
+  if(L.key==='lemon-tart' && (R.k>=2 || R.extra))$('previewTray').hidden=false;
   const frame=!!Campaign.embedded[T];
   $('linger').hidden=true;
   $('leaveLoop').hidden=!R.practice;
@@ -70,33 +95,46 @@ function restOrProceed(){
   advanceAt=0;
   const pause=L.pauses?.[R.k];
   if(!pause){stepForward();return}
+  $('againStep').hidden=!pause[0];
+  if(L.key==='lemon-tart'&&R.k>=2)$('previewTray').hidden=false;
   $('playFoot').hidden=true;
   $('leaveLoop').hidden=true;
   $('help').hidden=false;
   $('linger').hidden=false;
   $('againStep').textContent=pause[0];
-  $('proceed').innerHTML=pause[1]+icon('right');
+  const next=R.extra&&L.steps[R.k]===L.extra.end?'摆盘上桌':pause[1];
+  $('proceed').innerHTML=next+icon('right');
   $('reset').disabled=true;
   $('linger').classList.toggle('overBox',!!Campaign.embedded[T]);
   if(!Campaign.embedded[T])sizeBoard()
 }
 function againStep(){
-  if(!active || !R.solved || !L.pauses?.[R.k])return;
+  if(!active || !R.solved || !L.pauses?.[R.k]?.[0])return;
   unlockAudio();
   if(!R.practice)practiceSource=R;
-  const variant=R.variant+1;
-  R={...practiceSource,practice:true,variant,s:null,solved:false,embedded:{},
+  const variant=R.variant+1,crate=R.crate;
+  R={...practiceSource,practice:true,variant,crate,s:null,solved:false,embedded:{},
      stepTimes:practiceSource.stepTimes.slice(),metrics:practiceSource.metrics.map(m=>({...m}))};
   R.metrics[R.k]=metric();
+  if(T==='console'){
+    // Replay just the repaired handheld, leaving the customer's seven-step job intact.
+    const session=JSON.parse(practiceSource.embedded.raw);
+    session.variation=variant%4;
+    session.finished=false;session.powerOn=false;session.powerSlide=0;
+    session.mini=[0,0,.5];session.stepTimes[6]=0;
+    R.embedded={raw:JSON.stringify(session)};
+  }
   lastTime=performance.now();
   startStep();
-  note('自由玩 · 这次不计分，随时可继续',2100)
+  note(T==='jam'||T==='jelly'?'做好后点继续，换成这一份':'自由玩 · 这次不计分，随时可继续',2100)
 }
 function proceed(){
   if(!active||R.finished||(!R.solved&&!R.practice)||!L.pauses?.[R.k])return;
   cancelDrag(false);unlockAudio();
+  if(T==='box'){rackReturn();return}
   if(R.practice){
-    R=practiceSource;practiceSource=null;S=R.s
+    const selected=R.solved && (T==='jam'||T==='jelly') ? S : practiceSource.s;
+    R=practiceSource;practiceSource=null;S=R.s=selected
   }
   $('linger').hidden=true;
   $('leaveLoop').hidden=true;$('help').hidden=false;$('reset').disabled=false;
@@ -109,11 +147,14 @@ function resetStep(){
   cancelDrag();clearTransition();R.s=null;R.solved=false;R.metrics[R.k]=metric();
   screen='play';R.assisted=R.metrics.some(m=>!!m.helped);
   if(T==='console'){send('reset');return}
+  if(T==='box'&&!R.practice&&R.crate>=0&&!db.stock[R.crate]?.cleared)db.stock[R.crate]=null;
   R.embedded={};
   startStep()
 }
 function stepForward(){
   advanceAt=0;R.solved=false;
+  if(['jam','jelly','contacts','buttons'].includes(T))R.work[T]=GAMES[T].validate(S,true);
+  if(R.extra&&T===L.extra.end){completed();return}
   if(R.k===L.steps.length-1){completed();return}
   R.k++;R.s=null;R.embedded={};lastTime=performance.now();startStep()
 }
@@ -127,7 +168,9 @@ function feedback(){
 }
 function hint(answer=false){
   if(T==='console'||R.solved||R.finished)return;
-  const tips=T==='box'?['','','左右两侧的黄耳指向不同方向。四条横封压着中间那条长胶带。','从两侧黄色拉片分别顺箭头横撕，先后不限。横封清掉后，从下方向上揭开中缝。松手后可以抓住翘边接着撕。']:engine.guide(S);
+  if(T==='box'&&R.crate===-1)return;
+  const detail=T==='box'?Parcels.boxes[R.crate]:null;
+  const tips=detail?['','',detail.guide,detail.answer]:engine.guide(S);
   if(answer){R.assisted=true;stat().helped=true;persist()}
   screen='hint';
   popDialog(answer?'分步解法':'观察线索',L.name+' · '+L.actions[R.k],
@@ -140,18 +183,10 @@ function dropScene(){
   if(child)child.remove();child=null;$('embed').replaceChildren()
 }
 function send(action){child?.contentWindow?.postMessage({channel:'sra-v2',action,on:!!db.sound},'*')}
-let kitchenParcel='';
-function cargo(){
-  if(!kitchenParcel){
-    const preview=surface(576,648,g=>{g.scale(.8,.8);GAMES.bowl.portrait(g)});
-    kitchenParcel=preview.toDataURL('image/webp',.94)
-  }
-  return kitchenParcel
-}
 function loadScene(){
   const f=document.createElement('iframe');child=f;
   const pack=SCENES[Campaign.embedded[T]];
-  const config=JSON.stringify({...R.embedded,id:L.id,sound:db.sound,variant:R.variant,reduced,cargo:T==='box'?cargo():null}).replace(/</g,'\\u003c');
+  const config=JSON.stringify({...R.embedded,id:L.id,sound:db.sound,variant:R.variant,reduced,crate:R.crate,cargo:T==='box'?Depot.image(R.crate):null}).replace(/</g,'\\u003c');
   f.title=L.name;f.setAttribute('aria-busy','true');f.setAttribute('sandbox','allow-scripts');
   f.srcdoc=pack.replace('__AGENCY_REDUCED__',String(!!reduced)).replace('__AGENCY_SCENE_BOOT__',()=>config);
   $('embed').append(f);
@@ -168,12 +203,19 @@ addEventListener('message',ev=>{
   if(d.restart){resetStep();return}
   if(d.ready){child.setAttribute('aria-busy','false');send('sound');if(!R.practice)$('note').hidden=true;return}
   if(d.raw&&typeof d.raw==='string'&&d.raw.length<75000){
+    if(T==='box'){
+      try{storeCrate(d.raw)}catch{return}
+    }
     R.embedded={raw:d.raw,first:d.first,chain:d.chain};
     persist()
   }
   if(d.finished&&!R.solved){
-    if(T==='console'){R.special=d.flags;R.times=d.times}
-    else{stat().moves=d.strokes;stat().first=!!d.quality}
+    if(T==='console'){R.special=d.flags;R.times=d.times;stat().moves=1}
+    else if(!R.practice)updateInventory()
+    else if(R.retryBox&&d.quality&&practiceSource){
+      practiceSource.metrics[0].first=true;
+      note('整箱一次揭完，补星挑战成功')
+    }
     elapsed();R.solved=true;$('hint').disabled=true;persist();
     advanceAt=performance.now()+(reduced?480:T==='console'?1780:1130);wake()
   }
@@ -266,7 +308,7 @@ addEventListener('pagehide',suspend);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)suspend();else{if(active)lastTime=performance.now();wake()}
 });
-addEventListener('resize',()=>{if(active){cancelDrag();sizeBoard()}else paintCover(Campaign.pages[db.chapter].chapter%climates.length)});
+addEventListener('resize',()=>{if(active){cancelDrag();if(!$('stockroom').hidden)sizeWarehouse();else sizeBoard()}else paintCover(Campaign.pages[db.chapter].chapter%climates.length)});
 modal.addEventListener('close',()=>{if(active&&!modal.open)wake()});
 addEventListener('keydown',e=>{
   if(modal.open)return;

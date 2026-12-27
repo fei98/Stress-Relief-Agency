@@ -1,0 +1,58 @@
+#stockroom{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 45%,#685743,#313f35 70%,#163931);
+  isolation:isolate;overflow:hidden;
+}
+#depotBackdrop{position:absolute;pointer-events:none;inset:0;width:100%;height:100%}
+#warehouseScene{
+  position:relative;aspect-ratio:750/1024;max-width:100%;max-height:100%;
+  flex:none;box-shadow:0 3px 42px #180d078a;overflow:hidden;isolation:isolate;
+}
+#shelfArt,#bins{position:absolute;width:100%;height:100%;inset:0}
+#bins button{
+  display:flex;position:absolute;justify-content:center;align-items:center;
+  border-radius:12px;transition:none;touch-action:manipulation;
+}
+#bins button:hover,#bins button:focus-visible{outline:2px solid #ffdd8f;outline-offset:-2px;box-shadow:inset 0 0 22px #ffe5a341}
+#bins button:active{background:#ffdb7624;box-shadow:inset 0 2px 12px #47270972}
+#rack{position:absolute;left:14px;top:10px;border-radius:30px;padding:8px 13px;background:#113b32d9;color:#ffe395;border:1px solid #ffedb257;box-shadow:0 3px 7px #2010021f;font-size:14px;gap:7px}
+#rack svg{width:18px;height:18px}
+#warehouseFoot{min-height:80px;display:flex;align-items:center;justify-content:center;gap:20px;
+  background:#153f37;z-index:3;text-align:center;padding:11px 12px max(14px,env(safe-area-inset-bottom))}
+#warehouseFoot div{display:grid;gap:4px}
+#warehouseFoot b{font-size:17px;line-height:1.35;color:#fff4d5}
+#warehouseFoot small{font-size:13px;line-height:1.3;color:#d3eddf}
+#warehouseFoot button{font-size:15px;padding:10px 17px;min-height:43px;flex:none}
+#warehouseFoot button svg{width:16px}
+#app .warehouseLink{background:#e5edda;color:#235744;border:1px solid #96b5a386}
+#app .overBox button:first-child{background:#133b34b5}
+.letter .warehouseLink{color:#286552;background:#def0dd;border:1px solid #b9d2af}
+.letter .roomLine{color:#426147;background:#e3efd5;border:1px solid #d3dcba;font-size:14px;text-align:center;padding:8px 10px;border-radius:12px;margin:8px 0}
+.letter .trayView{float:none;max-width:100%;width:min(100%,340px);margin:12px auto 16px;transform:none}
+.trayView canvas{width:100%;height:auto}
+#previewTray{position:absolute;top:12px;right:15px;border-radius:24px;padding:7px 12px;background:#fdf5dbea;box-shadow:0 3px 6px #491f1730;color:#285743;font-size:13px;border:1px solid #8b784538;z-index:2}
+#previewTray svg{width:15px;height:15px}
+#sheet .shelf~figure+figure{margin-top:16px}
+#app.playing #progress i{min-width:11px}
+@media(max-width:370px){
+  #warehouseFoot{gap:7px;padding-inline:9px}
+  #warehouseFoot b{font-size:15px}
+  #warehouseFoot small{font-size:12px}
+  #warehouseFoot button{font-size:14px;padding:9px 12px}
+  #rack,#previewTray{font-size:12px;padding:6px 9px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #warehouseFoot{min-height:42px;padding-block:5px;gap:11px}
+  #warehouseFoot div{display:flex;align-items:center;gap:8px}
+  #warehouseFoot b{font-size:14px}
+  #warehouseFoot small{font-size:12px}
+  #warehouseFoot button{min-height:33px;padding:6px 12px}
+  #rack{padding:6px 13px;font-size:12px}
+  #previewTray{font-size:12px}
+}
+
+#previewTray:not([hidden])~#note{left:10px;top:11px;transform:none;max-width:calc(100% - 125px);font-size:13px;padding:7px 11px}
+#rack:not([hidden])~#note{left:auto;right:10px;top:11px;transform:none;max-width:calc(100% - 118px);font-size:13px;padding:7px 11px}
+@media(max-height:480px) and (orientation:landscape){
+  #previewTray:not([hidden])~#note{max-width:24%}
+}

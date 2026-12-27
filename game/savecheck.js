@@ -119,15 +119,6 @@ const SaveCheck = (() => {
     return {[field]: bubbles, escaped, merges: integer(saved.merges, 0, total - 1), strokes: count(saved.strokes)};
   }
 
-  function parcel(raw) {
-    check(raw.v === 2);
-    const tapes=list(raw.tapes,5,pair=>list(pair,2,unit));
-    check(tapes.every(([p,drawn])=>drawn>=p));
-    if(raw.cleared)check(tapes.every(([p])=>p>=.985));
-    return {v:2,variation:integer(raw.variation,0,3),strokes:count(raw.strokes),
-      cleared:bool(raw.cleared),tapes};
-  }
-
   function consoleGame(raw) {
     check(!own(raw, 'v'));
     const phase = integer(raw.phase, 0, 6);
@@ -170,38 +161,101 @@ const SaveCheck = (() => {
   }
 
 
-  function embedded(data,kind) {
+  function embedded(data,kind,crate) {
     record(data);
     if(!own(data,'raw'))return {};
     check(typeof data.raw==='string' && data.raw.length<75000);
     const raw=record(JSON.parse(data.raw));
     inspect(raw);
-    const value=kind==='console'?consoleGame(raw):parcel(raw);
+    const value=kind==='console'?consoleGame(raw):Parcels.validate(raw,crate);
     return {raw:JSON.stringify(value),first:data.first==null?null:bool(data.first),chain:0};
   }
 
-  function draft(d,id) {
-    const {steps}=Campaign.level(id);
+  function works(data, level, before) {
+    if(!data)return {};
+    const out={};
+    for(const key of Object.keys(record(data))) {
+      const index=level.steps.indexOf(key);
+      check(['jam','jelly','contacts','buttons'].includes(key) && index>=0 && index<before);
+      out[key]=GAMES[key].validate(record(data[key]),true);
+    }
+    return out;
+  }
+
+  // Keep a partially drawn v0.2 tart at its original working surface. New recipes
+  // can be added to that artwork after delivery without repainting the tart.
+  function upgrade(d,level) {
+    const stages={unpack:3,'lemon-tart':3,handheld:1};
+    const oldSize=stages[level.key];
+    if(!oldSize)return d;
+    const copy={...d,metrics:list(d.metrics,oldSize,metric),stepTimes:list(d.stepTimes,oldSize,time)};
+    integer(copy.k,0,oldSize-1);
+    const blank=()=>({moves:0,errors:0,first:null,chain:0});
+    if(level.key==='unpack') {
+      copy.crate=copy.k===0?0:-1;
+      if(copy.k>0){
+        copy.imported=true;
+        copy.metrics[0].first=copy.metrics[0].moves===5;
+      }
+    }
+    if(level.key==='lemon-tart') {
+      copy.metrics.splice(2,0,blank(),blank());copy.stepTimes.splice(2,0,0,0);
+      if(copy.k===2){copy.k=4;copy.imported=true}
+    }
+    if(level.key==='handheld') {
+      for(let i=1;i<level.steps.length;i++){copy.metrics.push(blank());copy.stepTimes.push(0)}
+    }
+    return copy;
+  }
+
+  function draft(input,id,legacy,entries,stock) {
+    const level=Campaign.level(id),{steps}=level;
+    const d=legacy?upgrade(input,level):input;
     const k=integer(d.k,0,steps.length-1),kind=steps[k];
     const solved=bool(d.solved),frame=!!Campaign.embedded[kind];
     const metrics=list(d.metrics,steps.length,metric);
-    check(metrics.slice(0,k).every(m=>m.moves>0));
+    const extra=d.extra===true;
+    const start=extra?steps.indexOf(level.extra?.start):0;
+    if(extra)check(entries[id]?.done && (level.key!=='lemon-tart'||entries[id].art) && start>0 && k>=start && k<=steps.indexOf(level.extra.end));
+    const imported=d.imported===true;
+    if(imported)check(!extra&&((level.key==='unpack'&&k>0)||(level.key==='lemon-tart'&&kind==='frost')));
+    check(metrics.slice(start,k).every((m,i)=>m.moves>0 ||
+      (imported && ['jam','jelly'].includes(steps[start+i]))));
     check(metrics.slice(k+1).every(m=>!m.moves&&!m.errors&&!m.chain));
+    const crate=kind==='box'?integer(d.crate??0,-1,Parcels.boxes.length-1):-1;
     const out={
       k, s: frame?same(d.s,null):GAMES[kind].validate(record(d.s),solved),
       metrics,assisted:bool(d.assisted),time:time(d.time),variant:count(d.variant),
-      stepTimes:list(d.stepTimes,steps.length,time),embedded:frame?embedded(d.embedded,kind):{},
-      solved,finished:same(d.finished,false)
+      stepTimes:list(d.stepTimes,steps.length,time),embedded:frame?embedded(d.embedded,kind,crate):{},
+      solved,finished:same(d.finished,false),work:works(d.work,level,k)
     };
-    if(solved && frame){
+    if(extra)out.extra=true;
+    if(imported)out.imported=true;
+    if(kind==='box') {
+      out.crate=crate;
+      if(crate<0)check(!out.embedded.raw&&!solved);
+      if(out.embedded.raw) {
+        const raw=JSON.parse(out.embedded.raw);
+        if(solved)check(raw.cleared);
+        if(!stock[crate]?.cleared)stock[crate]=raw;
+      }else check(!solved);
+    }
+    if(level.key==='unpack' && k>0 && !imported)check(stock.filter(a=>a?.cleared).length>=level.minimum);
+    if(kind==='console' && solved){
       const raw=JSON.parse(out.embedded.raw);
-      if(kind==='box'){
-        check(raw.cleared && raw.strokes>=raw.tapes.length);
-      }else{
-        check(raw.phase===6 && raw.finished && raw.mini[0]===6);
-        out.special=raw.flags;
-        out.times=raw.stepTimes;
-      }
+      check(raw.phase===6 && raw.finished && raw.mini[0]===6);
+      out.metrics[0].moves=Math.max(1,out.metrics[0].moves);
+      out.special=raw.flags;
+      out.times=raw.stepTimes;
+    }
+    if(steps[0]==='console' && k>0 && !extra){
+      out.special={};record(d.special);
+      for(const g of level.goals)out.special[g.flag]=bool(d.special[g.flag]);
+      out.times=list(d.times,level.substeps.length,time);
+    }
+    for(let index=start;index<k;index++){
+      const key=steps[index];
+      if(['jam','jelly','contacts','buttons'].includes(key)&&!imported)check(own(out.work,key))
     }
     return out;
   }
@@ -215,16 +269,20 @@ const SaveCheck = (() => {
       check(!!level.artwork);
       result.art=GAMES[level.artwork].validate(record(e.art),true);
     }
+    if(own(e,'work'))result.work=works(e.work,level,level.steps.length);
     return result;
   }
 
   function parse(value) {
     inspect(record(value));
-    check(value.v===3 && Array.isArray(value.keys) && value.keys.length>0 && value.keys.length<=Campaign.total);
+    check((value.v===3 || value.v===4) && Array.isArray(value.keys) && value.keys.length>0 && value.keys.length<=Campaign.total);
     check(value.keys.every((name,i)=>name===Campaign.keys[i]));
-    const result={v:3,keys:Campaign.keys.slice(),chapter:integer(value.chapter,0,Campaign.pages.length-1),
-      last:integer(value.last,1,value.keys.length),sound:bool(value.sound),
-      entries:levelMap(value.entries,entry),drafts:levelMap(value.drafts,draft)};
+    const stock=value.v===3?Array(Parcels.boxes.length).fill(null):
+      list(value.stock,Parcels.boxes.length,(box,i)=>box===null?null:Parcels.validate(box,i));
+    const entries=levelMap(value.entries,entry);
+    const result={v:4,keys:Campaign.keys.slice(),chapter:integer(value.chapter,0,Campaign.pages.length-1),
+      last:integer(value.last,1,value.keys.length),sound:bool(value.sound),stock,entries,
+      drafts:levelMap(value.drafts,(d,id)=>draft(d,id,value.v===3,entries,stock))};
     // A valid save has a contiguous completed prefix, followed by at most one new order.
     for(const id of Object.keys(result.entries).concat(Object.keys(result.drafts))) {
       check(+id<=value.keys.length && Campaign.canEnter(result,+id));

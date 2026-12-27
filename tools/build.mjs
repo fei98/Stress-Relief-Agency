@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import {adaptCarton} from './parcels.mjs';
 import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const read=f=>fs.readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n').trimEnd();
@@ -21,7 +22,10 @@ function embedded(consoleMode){
   const bridge=`
     const bootConfig=__AGENCY_SCENE_BOOT__;
     let firstTouch=bootConfig.first??null,chain=bootConfig.chain||0;
-    function sendToBook(data){parent.postMessage({channel:'sra-v2',id:bootConfig.id,...data},'*')}
+    function sendToBook(data){
+      if(data.finished)document.querySelector('footer').style.visibility='hidden';
+      parent.postMessage({channel:'sra-v2',id:bootConfig.id,...data},'*')
+    }
     const slot={
       getItem(){return bootConfig.raw||null},
       setItem(_,raw){bootConfig.raw=raw;sendToBook({raw,first:firstTouch,chain})}
@@ -35,10 +39,15 @@ function embedded(consoleMode){
       if(a==='assist')el('help')?.click();
     });
     function reportReady(){
-      requestAnimationFrame(()=>{
-        if(!canvas.width||!canvas.height)resize();
+      // Restarting behind a closing dialog can create a temporary 1 x 1 surface.
+      // Wait for real layout before accepting the first touch in the new scene.
+      function attach(){
+        const rect=canvas.getBoundingClientRect();
+        if(rect.width<4||rect.height<4){requestAnimationFrame(attach);return}
+        resize();
         requestAnimationFrame(()=>sendToBook({ready:true}))
-      })
+      }
+      requestAnimationFrame(attach)
     }
   `;
   s=edit(s,'<script>', '<script>\n'+source('webview.js')+'\n');
@@ -89,7 +98,7 @@ function embedded(consoleMode){
     s=section(s,'const layouts=[','let stage=0','');
     s=section(s,'function setupAxes(t) {','function place(t,v){','');
     s=section(s,'function blocking(t){','function posterBounds()','');
-    s=section(s,'const LEVELS=','function render(){',source('carton.js'));
+    s=section(s,'const LEVELS=','function render(){',source('parcels.js')+'\n'+source('carton.js'));
     s=edit(s,'draw(stuck,horizontal?9:2,horizontal?texs.band:texs.tape);','draw(stuck,2,texs.tape);');
     s=edit(s,'draw(free,horizontal?10:3,horizontal?texs.band:texs.tape,gl.TRIANGLES);','draw(free,3,texs.tape,gl.TRIANGLES);');
     s=edit(s,'t.elapsed+=dt*speed;t.fly=',"if(!t.snapped){t.snapped=true;if(soundOn)sendToBook({fx:'snap'})}t.elapsed+=dt*speed;t.fly=");
@@ -118,11 +127,13 @@ function embedded(consoleMode){
     s=edit(s,"if(revealed&&e.code==='Enter'){if(!e.repeat)again();return}","if(revealed&&e.code==='Enter')return;");
     s=edit(s,"if(e.code==='KeyR'){if(!e.repeat)beginStage(stage,'restart');return}","if(e.code==='KeyR'){if(!e.repeat)sendToBook({restart:true});return}");
   }
+  if(consoleMode)s=s.replaceAll("'委托完成'","'掌机已修好'");
+  if(!consoleMode)s=adaptCarton(s,source,edit,section);
   new Function(s.split('<script>')[1].split('</script>')[0]);
   return s
 }
 const scenes={parcel:embedded(false),repair:embedded(true)};
-const moduleNames=['webview','paint','landscape','workbench','labels','tart','campaign','savecheck','vault','platform','cloud','book','center','audio','controller'];
+const moduleNames=['webview','paint','landscape','workbench','parcels','labels','tart','tea','arcade','campaign','savecheck','vault','platform','cloud','book','center','audio','warehouse','controller'];
 // Validate the catalog against the exact set of modules in this build, without DOM access.
 const registry=moduleNames.slice(moduleNames.indexOf('workbench')+1,moduleNames.indexOf('savecheck'));
 vm.runInNewContext('const GAMES=Object.create(null);\n'+registry.map(n=>source(n+'.js')).join('\n')+
@@ -130,7 +141,7 @@ vm.runInNewContext('const GAMES=Object.create(null);\n'+registry.map(n=>source(n
 const body=moduleNames.map(n=>source(n+'.js')).join('\n\n');
 const js="(() => {\n'use strict';\nconst BOOK="+JSON.stringify(catalog)+";\nconst SCENES="+JSON.stringify(scenes)+";\n"+body+"\n})();";
 new Function(js);
-const html=source('shell.html').replace('/* STYLE */',()=>source('theme.css')+'\n'+source('center.css')).replace('/* SCRIPT */',()=>js.replaceAll('</script','<\\/script'))+'\n';
+const html=source('shell.html').replace('/* STYLE */',()=>source('theme.css')+'\n'+source('center.css')+'\n'+source('warehouse.css')).replace('/* SCRIPT */',()=>js.replaceAll('</script','<\\/script'))+'\n';
 const dest=path.join(root,'index.html');
 if(process.argv.includes('--check')){
   if(!fs.existsSync(dest)||html!==read('index.html')+'\n')throw new Error('Run node tools/build.mjs to refresh index.html');

@@ -1,5 +1,6 @@
 """Exercise a fourth commission in memory against the packaged game and an isolated save."""
 import json
+from copy import deepcopy
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -124,8 +125,70 @@ def verify_lock(page, done):
         close(page)
     tap(page, "#resume")
     assert f"第 0{done + 1} 号" in page.locator("#sheet").inner_text()
+    assert not page.locator('#sheet [data-action="extra"], #sheet [data-action="warehouse"]').count()
     close(page)
     assert "4" not in state(page)["drafts"]
+
+
+def stock(ready):
+    items = [None] * 6
+    for crate, size in ((0, 5), (2, 4), (5, 5)):
+        items[crate] = {"v": 3, "crate": crate, "variation": 0, "cleared": True, "strokes": size,
+                        "tapes": [[1, 1] for _ in range(size)]}
+    if not ready:
+        items[5].update(cleared=False, strokes=1, tapes=[[0, 0]] * 4 + [[.35, .36]])
+    return items
+
+
+def verify_warehouse(page):
+    page.goto(ORIGIN + "three")
+    blank = state(page)
+    assert blank["v"] == 4 and blank["stock"] == [None] * 6
+    for ready in (False, True):
+        seed(page, {**blank, "stock": stock(ready)})
+        page.goto(ORIGIN + "three")
+        tap(page, "#resume")
+        tap(page, "#sheet [data-action=start]")
+        assert page.locator("#bins [data-bin]").count() == 6
+        assert page.locator("#dispatch").is_visible() == ready
+        if not ready:
+            page.locator("#dispatch").evaluate("el=>el.click()")
+            assert page.locator("#stockroom").is_visible()
+        else:
+            tap(page, "#dispatch")
+            assert page.locator("#board").is_visible()
+        assert state(page)["drafts"]["1"]["k"] == int(ready)
+        page.reload()
+        tap(page, "#resume")
+        tap(page, "#sheet [data-action=start]")
+        assert page.locator("#board" if ready else "#stockroom").is_visible()
+        assert state(page)["stock"] == stock(ready)
+    seed(page, blank)
+    print("PASS two complete boxes plus a partial box stay locked, three different boxes open the kitchen")
+
+
+def verify_side_visits(page, old):
+    for level, start in ((1, None), (2, 2), (3, 1)):
+        seed(page, old)
+        page.goto(ORIGIN + "three")
+        tap(page, f'#orders [data-order="{level}"]')
+        if level == 1:
+            tap(page, "#sheet [data-action=warehouse]")
+            assert page.locator("#stockroom").is_visible()
+            assert not state(page)["drafts"]
+            tap(page, "#dispatch")
+            assert page.locator("#home").is_visible()
+        else:
+            tap(page, "#sheet [data-action=extra]")
+            page.reload()
+            saved = state(page)["drafts"][str(level)]
+            assert saved["extra"] and saved["k"] == start
+            tap(page, f'#orders [data-order="{level}"]')
+            assert not page.locator("#sheet [data-action=extra]").count()
+            tap(page, "#sheet [data-action=start]")
+            assert page.locator("#board").is_visible()
+        assert state(page)["entries"] == old["entries"]
+    print("PASS completed-order visits retain scores and the original tart when resumed")
 
 
 def completed_save(page):
@@ -139,10 +202,33 @@ def completed_save(page):
         "served": True, "rim": [19] * 60, "ink": 1,
         "art": [{"ink": ink, "points": [[x, 360 + ink * 24, 10] for x in (342, 354, 366)]}
                 for ink in (0, 1)]}
-    seed(page, old)
+    # Simulate a local v0.2 player who already has a pastry and an older archive.
+    legacy = deepcopy(old)
+    del legacy["stock"]
+    legacy["v"] = 3
+    seed(page, legacy)
+    prior = page.evaluate("key=>localStorage.getItem(key)", KEY)
+    archived = json.dumps({"v": 2, "chapter": 5, "last": 30, "sound": False, "entries": {}, "drafts": {}})
+    page.evaluate("data=>localStorage.setItem('sra.logbook.v2',data)", archived)
     page.goto(ORIGIN + "three")
     verify_stats(page, 3, 3, 15, 3)
     assert state(page) == old
+    assert page.evaluate("key=>localStorage.getItem(key+'.beforeWorkshop')", KEY) == prior
+    assert page.evaluate("localStorage.getItem('sra.logbook.v2')") == archived
+    verify_side_visits(page, old)
+    old["stock"] = stock(True)
+    old["entries"]["2"]["work"] = {
+        "jam": {"style": 0, "ink": 2, "closed": 7, "fill": [[47, 5, 10]] * 6},
+        "jelly": {"style": 1, "loose": [7, 15, 31], "plates": [1, 0, 2]}}
+    old["entries"]["3"]["work"] = {
+        "contacts": {"polish": 3, "thread": 100, "checked": 3}, "buttons": {"phase": [5, 5]}}
+    old["entries"]["3"]["art"] = {
+        "card": 1, "mask": [7, 7], "rounds": [1, 1], "tries": [3, 4], "pan": 316, "delivered": True}
+    seed(page, old)
+    page.goto(ORIGIN + "three")
+    assert state(page) == old
+    assert page.evaluate("key=>localStorage.getItem(key+'.beforeWorkshop')", KEY) == prior
+    assert page.evaluate("localStorage.getItem('sra.logbook.v2')") == archived
     return old
 
 
@@ -152,6 +238,9 @@ def check_zero_stars(page, old):
     seed(page, zero)
     page.goto(ORIGIN + "same")
     verify_stats(page, 4, 3, 0, 0)
+    tap(page, '#orders [data-order="2"]')
+    assert not page.locator("#sheet [data-action=extra]").count()
+    close(page)
     first_title = page.locator("#chapterName").inner_text()
     assert page.locator("#jump button").count() == 2
     tap(page, '#jump [data-chapter="1"]')
@@ -185,10 +274,11 @@ def play_four(page, old):
     verify_stats(page, 4, 3, 15, 3)
     upgraded = state(page)
     assert upgraded["keys"] == old["keys"] + ["probe-shuttle"]
-    for k in ("entries", "profile", "sound", "generation"):
+    for k in ("entries", "profile", "sound", "generation", "stock"):
         assert upgraded[k] == old[k], k
     tap(page, "#album")
     assert page.locator('[data-art="2"]').is_visible()
+    assert page.locator('[data-art="3"]').is_visible()
     assert page.locator('.shelf [data-order="4"]').is_enabled()
     close(page)
     tap(page, "#resume")
@@ -232,8 +322,12 @@ def play_four(page, old):
 
 def check_backup(page, old, final):
     # A previous edition's portable data must follow the same rules as local data.
+    old = deepcopy(old)
+    old["stock"][3] = {"v": 3, "crate": 3, "variation": 1, "cleared": True, "strokes": 3,
+                       "tapes": [[1, 1], [1, 1], [1, 1]]}
+    assert old["stock"] != final["stock"]
     packet = {"format": "sra-logbook", "version": 2, "profile": old["profile"], "savedAt": old["savedAt"],
-              "progress": {k: old[k] for k in ("v", "keys", "chapter", "last", "sound", "drafts", "entries")}}
+              "progress": {k: old[k] for k in ("v", "keys", "chapter", "last", "sound", "drafts", "entries", "stock")}}
     tap(page, "#profile")
     tap(page, "[data-center=files]")
     with page.expect_file_chooser() as chooser:
@@ -245,9 +339,11 @@ def check_backup(page, old, final):
     tap(page, "[data-center=apply]")
     restored = state(page)
     assert restored["entries"] == old["entries"] and restored["keys"] == final["keys"]
+    assert restored["stock"] == old["stock"]
     tap(page, "[data-center=rollback]")
     tap(page, "[data-center=apply]")
     assert state(page)["entries"] == final["entries"]
+    assert state(page)["stock"] == final["stock"]
 
 
 def main():
@@ -267,6 +363,7 @@ def main():
         verify_lock(page, 0)
         page.goto(ORIGIN + "blank")
         page.evaluate("key=>localStorage.removeItem(key)", KEY)
+        verify_warehouse(page)
         old = completed_save(page)
         partial = {**old, "last": 2, "entries": {"1": old["entries"]["1"], "2": old["entries"]["2"]}}
         seed(page, partial)

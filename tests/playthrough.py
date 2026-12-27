@@ -180,6 +180,10 @@ def fresh_parcel():
     return tips
 
 def unpack():
+    page.locator('#stockroom').wait_for()
+    check(page.locator('#dispatch').is_hidden(),'Kitchen unlocked without opening parcels')
+    shot('warehouse')
+    page.locator('[data-bin="0"]').click()
     tips=fresh_parcel()
     shot('parcel')
     print('Tape grips',tips,flush=True)
@@ -214,8 +218,22 @@ def unpack():
         track([trial[0],(8,trial[0][1])],9)
         check(draft(1)==saved_parcel,'Free play changed the accepted tape results')
         page.locator('#leaveLoop').click()
-        forceWait(1,1)
-    else:proceed(1,1)
+    else:page.locator('#proceed').click()
+    page.locator('#stockroom').wait_for()
+    from warehouse import open_crate
+    for crate in (1,2):
+        check(page.locator('#dispatch').is_hidden(),'Warehouse quota bypassed')
+        page.locator(f'[data-bin="{crate}"]').click()
+        page.locator('#embed iframe[aria-busy="false"]').wait_for()
+        shot('box-'+str(crate))
+        open_crate(page,crate,point=opts.point)
+        pause_at_step(1,0)
+        shot('inside-'+str(crate))
+        page.locator('#proceed').click()
+        page.locator('#stockroom').wait_for()
+    shot('kitchen')
+    page.locator('#dispatch').click()
+    forceWait(1,1)
     shot('bowl')
     if opts.continuity:
         trail([(481,526),(278,324)])
@@ -243,6 +261,36 @@ def unpack():
     shot('bottle-finished')
     page.locator('#proceed').click()
 
+def additions():
+    shot('jam')
+    for i,shape in enumerate([[(111,150),(277,150)],[(111,354),(277,354)],
+                              [(128,622),(194,550),(260,622)]]):
+        tap(150+i*210,741)
+        trail(shape,12)
+    shot('filled')
+    for y,match in [(150,369),(369,588),(588,150)]:
+        trail([(526,y),(194,match)],10)
+    pause_at_step(2,2)
+    shot('cookies')
+    if opts.continuity:
+        resume(2)
+        pause_at_step(2,2)
+    proceed(2,3)
+    shot('jelly')
+    for j,(x,y) in enumerate([(219,190),(501,190),(360,417)]):
+        trail([(x+79*math.cos(i*math.pi/12),y+79*math.sin(i*math.pi/12)) for i in range(26)],1)
+        trail([(x,y),(151+209*j,658)],10)
+        if not j and opts.continuity:
+            before=draft(2)['s']
+            resume(2)
+            check(draft(2)['s']==before,'Jelly position was lost')
+    pause_at_step(2,3)
+    shot('puddings')
+    page.locator('#previewTray').click()
+    page.locator('#trayArt').wait_for()
+    shot('tray-two')
+    page.locator('[data-action=close]').last.click()
+
 def tart():
     shot('wrap')
     for y in [208,338,468,598]:
@@ -269,6 +317,8 @@ def tart():
                 check(draft(2)['s']==before,'Juice was lost')
     pause_at_step(2,1)
     proceed(2,2)
+    additions()
+    proceed(2,4)
     shot('tart')
     trail([(360+185*math.sin(i*math.pi/30),407-185*math.cos(i*math.pi/30)) for i in range(62)],1)
     shot('rim')
@@ -289,6 +339,40 @@ def tart():
     shot('heart')
     tap(578,740)
 
+def cartridges():
+    shot('contacts')
+    for x in [128,248]:trail([(x,336),(x,456)],10)
+    trail([(549,362),(654,490)])
+    for x in [190,530]:trail([(x,213),(360,574)])
+    pause_at_step(3,1)
+    proceed(3,2)
+    shot('buttons')
+    tap(550,496)
+    tap(456,555)
+    for a,b in [((550,496),(577,744)),((456,555),(423,744)),((550,496),(664,496)),((456,555),(456,448)),
+                ((577,744),(550,496)),((423,744),(456,555))]:
+        trail([a,b],10)
+    tap(550,496)
+    tap(456,555)
+    pause_at_step(3,2)
+    proceed(3,3)
+    shot('arcade')
+    trail([(146,734),(360,62)],12)
+    for length in [82,157,236]:
+        trail([(534,478),(534-length,478)],10)
+        page.wait_for_timeout(350)
+    shot('pearls')
+    if opts.continuity:
+        resume(3)
+        forceWait(3,3)
+    trail([(352,734),(360,62)],12)
+    tap(534,478)
+    for end in [107,486]:
+        trail([(233,516),(end,516)],10)
+        tap(534,478)
+    shot('birds')
+    tap(580,735)
+
 def claim(n):
     page.locator('#sheet [data-action=retry]').wait_for(state='visible',timeout=11000)
     flags=saved()['entries'][str(n)]['stars']
@@ -297,6 +381,33 @@ def claim(n):
     page.locator('#sheet [data-action=home]').click()
     check(not errors,errors)
     print('PASS',n,'all five goals',flush=True)
+
+def revisit():
+    first=saved()
+    page.locator('#orders [data-order="3"]').click()
+    page.locator('#sheet [data-action=cards]').wait_for()
+    shot('revisit')
+    page.locator('[data-action=cards]').click()
+    forceWait(3,3)
+    check(draft(3)['s']['rounds']==first['entries']['3']['art']['rounds'],'Card records disappeared')
+    trail([(352,734),(360,62)],12)
+    tap(534,478)
+    shot_record=draft(3)['s']
+    check(shot_record['mask'][1] in (1,2,4),'No picture taken after inserting the card')
+    resume(3)
+    forceWait(3,3)
+    check(draft(3)['s']==shot_record,'Camera position or the captured bird changed on reload')
+    tap(580,735)
+    claim(3)
+    page.locator('#orders [data-order="2"]').click()
+    page.locator('[data-action=extra]').click()
+    forceWait(2,2)
+    additions()
+    page.locator('#proceed').click()
+    claim(2)
+    check(saved()['entries']['2']['art']==first['entries']['2']['art'],'Adding dishes replaced the tart')
+    check(saved()['stock']==first['stock'],'An extra visit changed the warehouse')
+    print('PASS post-delivery visits, card scores, saved gestures and original icing',flush=True)
 
 def locked(n):
     check(page.locator(f'#orders [data-order="{n}"]').is_disabled(),('Open order',n))
@@ -331,8 +442,22 @@ with sync_playwright() as p:
                 page.wait_for_timeout(500)
                 shot("repair")
                 repair(page.frames[1])
+                pause_at_step(3,0)
+                shot('console-complete')
+                if opts.continuity:
+                    before=draft(3)
+                    page.locator('#againStep').click()
+                    page.locator('#embed iframe[aria-busy="false"]').wait_for(timeout=22000)
+                    shot('console-practice')
+                    check(draft(3)==before,'Replaying the handheld affected the repair')
+                    page.locator('#leaveLoop').click()
+                    forceWait(3,1)
+                else:proceed(3,1)
+                cartridges()
             else:raise AssertionError('Add a playthrough for this order')
             claim(n)
+            if n==3:
+                check(saved()['entries']['3']['art']['mask']==[7,7],'Missing cartridge records')
             if n==1:locked(3)
             if n==2:
                 e=saved()['entries']['2']
@@ -342,6 +467,7 @@ with sync_playwright() as p:
                 page.locator('#sheet canvas[data-art="2"]').wait_for()
                 shot('album')
                 page.locator('#sheet [data-action=close]').click()
+        if opts.continuity and opts.through>=3:revisit()
         count=sum(sum(d['stars']) for d in saved()['entries'].values())
         print('TOTAL',count,'stars',flush=True)
         shot('total')

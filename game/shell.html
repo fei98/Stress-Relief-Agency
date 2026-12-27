@@ -67,7 +67,19 @@
       <canvas id="vista" aria-hidden="true"></canvas>
       <canvas id="board" tabindex="0" aria-label="操作台"></canvas>
       <div id="embed" hidden></div>
+      <section id="stockroom" hidden aria-label="海风仓库">
+        <canvas id="depotBackdrop" aria-hidden="true"></canvas>
+        <div id="warehouseScene">
+          <canvas id="shelfArt" width="1125" height="1536" aria-hidden="true"></canvas>
+          <div id="bins"></div>
+        </div>
+      </section>
+      <button type="button" id="rack" hidden aria-label="放回货架，挑另一箱"><svg><use href="#i-box"/></svg>换箱</button>
+      <button id="previewTray" type="button" hidden><svg><use href="#i-stamps"/></svg>看托盘</button>
       <div id="note" role="status" hidden></div>
+    </div>
+    <div id="warehouseFoot" hidden><div><b id="warehouseStatus"></b><small id="warehouseDetail"></small></div>
+      <button id="dispatch" class="yellow" hidden></button>
     </div>
     <div id="linger" hidden>
       <button class="minor" id="againStep"></button>

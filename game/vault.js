@@ -19,7 +19,7 @@ const Vault = (() => {
 
   function fresh(name = '海风旅人') {
     return {
-      v: 3, keys: Campaign.keys.slice(), chapter: 0, last: 1, entries: {}, drafts: {}, sound: true,
+      v: 4, keys: Campaign.keys.slice(), stock: Array(Parcels.boxes.length).fill(null), chapter: 0, last: 1, entries: {}, drafts: {}, sound: true,
       profile: {id: identifier(), name, avatar: 0},
       savedAt: Date.now(), generation: identifier(), sync: null
     };
@@ -139,7 +139,7 @@ const Vault = (() => {
 
   function content(data) {
     // Ignore local metadata, viewing a chapter and device sound preferences.
-    return JSON.stringify([data.profile, data.entries, data.drafts]);
+    return JSON.stringify([data.profile, data.entries, data.drafts, data.stock]);
   }
 
   function write(store,key,data) {

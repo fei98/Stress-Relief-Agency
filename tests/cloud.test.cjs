@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {webcrypto} = require('node:crypto');
 const source = name => fs.readFileSync(path.join(__dirname,'../game',name),'utf8');
-const code = ['campaign.js','savecheck.js','vault.js','platform.js','cloud.js'].map(source).join('\n');
+const code = ['parcels.js','campaign.js','savecheck.js','vault.js','platform.js','cloud.js'].map(source).join('\n');
 const scope = {
   window:{addEventListener(){}}, crypto:webcrypto, TextEncoder, setTimeout, clearTimeout,
   BOOK:JSON.parse(source('levels.json'))

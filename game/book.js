@@ -11,6 +11,9 @@ function loadBook(){
   try {
     raw=localStorage.getItem(key);
     db=raw?Vault.readLocal(raw):Vault.firstVisit(localStorage.getItem(Vault.legacyKey));
+    if(raw && JSON.parse(raw)?.v===3 && !localStorage.getItem(key+'.beforeWorkshop')){
+      localStorage.setItem(key+'.beforeWorkshop',raw);
+    }
     lastRaw=raw;
     lastContent=Vault.content(db);
   }catch{
@@ -19,7 +22,7 @@ function loadBook(){
       let newer=false;
       try{
         const other=JSON.parse(raw);
-        newer=other?.v>3 || (other?.v===3 && other.keys?.length>Campaign.total)
+        newer=other?.v>4 || (other?.v===4 && other.keys?.length>Campaign.total)
       }catch{}
       if(!newer)damagedRaw=raw;
       mobileMessage=newer?'这里有更新版本的存档，已保留原件。请升级后再玩。':
@@ -36,10 +39,18 @@ function elapsed(){
 }
 // Merge independent commissions before writing a full snapshot from any tab.
 function mergeProgress(other){
-  if(other?.v!==3||!other.entries||!other.drafts)return;
+  if(other?.v!==4||!other.entries||!other.drafts)return;
   if(other.savedAt>db.savedAt){
     db.profile=other.profile;
     db.savedAt=other.savedAt;
+  }
+  for(let i=0;i<db.stock.length;i++){
+    const a=db.stock[i],b=other.stock[i];
+    if(!b)continue;
+    if(!a || (b.cleared&&(!a.cleared||b.strokes<a.strokes)))db.stock[i]=b;
+    else if(!a.cleared && !b.cleared && a.variation===b.variation){
+      if(b.tapes.every(([p],j)=>p>=a.tapes[j][0]) && b.strokes>a.strokes)db.stock[i]=b
+    }
   }
   for(const d of BOOK.levels){
     const id=d.id,e=other.entries[id],current=db.entries[id];
@@ -50,7 +61,8 @@ function mergeProgress(other){
         current.done=current.done||e.done;
         if(e.plays>current.plays){
           current.lastTime=e.lastTime;current.plays=e.plays;
-          if(e.art)current.art=e.art
+          if(e.art)current.art=e.art;
+          if(e.work)current.work=e.work
         }
       }
     }
@@ -157,6 +169,7 @@ function chapter(n,write=true){
 }
 function pageMode(show){
   $('leaveLoop').hidden=true;$('linger').hidden=true;
+  if(!show){visitingWarehouse=false;hideWarehouse()}
   active=show;$('home').hidden=show;$('play').hidden=!show;
   for(const id of ['brand','stars','album','profile','settings'])$(id).hidden=show;
   for(const id of ['playTitle','back','help','reset'])$(id).hidden=!show;
@@ -205,31 +218,34 @@ function briefing(id,ingame=false){
   const d=Campaign.level(id);inspecting=id;
   screen=ingame?'letter':'brief';
   const e=recordFor(id),run=currentDraft(id),index=stageIndex(d,run);
-  if(!ingame && d.steps[index]==='box' && 'requestIdleCallback' in window){
-    requestIdleCallback(()=>{if(inspecting===id && !active && screen==='brief' && modal.open)cargo()})
-  }
+  const extra=e.done&&d.extra&&!run&&(d.key!=='lemon-tart'||e.art);
+  const location=d.minimum?'<div class="roomLine">仓库已拆 '+readyBoxes()+' / '+db.stock.length+' 箱 · 进度分别保存</div>':'';
   const memo=Campaign.collected(db,id)?relic(d):'';
-  const footer=ingame?actions(btn('回到委托','close')):actions(...(run?[btn('从头再来','fresh','pale')]:[]),btn(run?'继续委托':e.done?'再次挑战':'接受委托','start'));
+  const footer=ingame?actions(btn('回到委托','close')):actions(
+    ...(d.minimum&&e.done?[btn('回仓库','warehouse','warehouseLink')]:[]),
+    ...(extra&&d.artwork==='arcade'&&e.art&&e.work?.buttons&&e.work?.contacts?[btn('直接玩卡带','cards','warehouseLink')]:[]),
+    ...(extra?[btn(d.extra.label,'extra','warehouseLink')]:[]),
+    ...(run?[btn('从头再来','fresh','pale')]:[]),btn(run?'继续委托':e.done?'再次挑战':'接受委托','start'));
   const route=d.actions.map((act,i)=>'<span class="'+(run&&i===index?'current':i<index?'past':'')+'">'+act+'</span>').join('<i>›</i>');
   popDialog(d.name,BOOK.chapters[d.chapter]+'　·　第 '+zero(id)+' 号委托',
     '<img class="introImg" alt="" src="'+photoFor(id)+'"><p class="intro">'+d.ask+'</p><div class="itinerary">'+route+'</div>'+
-    goals(d)+memo+'<aside>完成委托就能继续。星星可以分次拿齐。'+(!storage?' 本次进度请及时导出备份。':'')+'</aside>'+footer)
+    location+goals(d)+memo+'<aside>完成委托就能继续。星星可以分次拿齐。'+(!storage?' 本次进度请及时导出备份。':'')+'</aside>'+footer)
 }
 function stageIndex(d,run){
   if(!run)return 0;
-  if(d.steps[run.k]!=='console'||!run.embedded?.raw)return run.k;
-  try{return JSON.parse(run.embedded.raw).phase||0}catch{return 0}
+  return run.k
 }
 function completed(){
   elapsed();lastTime=0;
   if(!R || R.finished || !Campaign.canEnter(db,L.id))return;
   R.finished=true;
-  const e=recordFor(L.id),won=Campaign.evaluate(L,R);
+  const e=recordFor(L.id),won=R.extra?e.stars:Campaign.evaluate(L,R);
   const fresh=won.map((v,i)=>v&&!e.stars[i]);
   e.stars=e.stars.map((v,i)=>v||won[i]);e.plays++;e.done=true;e.lastTime=R.time;
-  if(L.artwork)e.art=GAMES[L.artwork].validate(R.s,true);
+  if(L.artwork && T===L.artwork)e.art=GAMES[L.artwork].validate(R.s,true);
+  if(R.work&&Object.keys(R.work).length)e.work=R.work;
   db.entries[L.id]=e;delete db.drafts[L.id];
-  persist();dropScene();result(fresh)
+  hideWarehouse();persist();dropScene();result(fresh)
 }
 function relic(d){
   const item=d.souvenir;
@@ -241,16 +257,20 @@ function drawArtwork(d) {
   canvas.width=720;canvas.height=810;
   const g=canvas.getContext('2d');
   drawTimber(g,720,810,d.artwork);
-  GAMES[d.artwork].portrait(g,recordFor(d.id).art);
+  const e=recordFor(d.id);
+  if(d.artwork==='frost' && e.work?.jam && e.work?.jelly)GAMES.jam.tray(g,{...e.work,frost:e.art});
+  else GAMES[d.artwork].portrait(g,e.art);
 }
 function result(fresh){
   screen='result';
   const e=recordFor(L.id),has=Campaign.collected(db,L.id),last=L.id===Campaign.total;
-  const spans=R.times||R.stepTimes||[R.time],total=spans.reduce((a,b)=>a+b,0);
+  const spans=R.times?[...R.times,...R.stepTimes.slice(1)]:R.stepTimes;
+  const names=R.times?[...L.substeps,...L.actions.slice(1)]:L.actions;
+  const total=spans.reduce((a,b)=>a+b,0);
   const times='<details class="times"><summary>回看这次委托</summary><div class="goalLine">总用时　'+total.toFixed(1)+' 秒</div>'+spans.map((t,i)=>
-    '<div class="goalLine">'+L.actions[i]+'　'+Number(t).toFixed(1)+' 秒</div>').join('')+'</details>';
+    !t?'':'<div class="goalLine">'+names[i]+'　'+Number(t).toFixed(1)+' 秒</div>').join('')+'</details>';
   const poster=e.art?'<figure class="workPhoto"><canvas data-art="'+L.id+'"></canvas><figcaption>你的作品已收入纪念册</figcaption></figure>':'';
-  const end=last?'委托全部完成':e.plays>1?'委托完成':'已解锁 · '+Campaign.level(L.id+1).name;
+  const end=R.extra?'新回忆已收好':last?'委托全部完成':e.plays>1?'委托完成':'已解锁 · '+Campaign.level(L.id+1).name;
   popDialog(end,'第 '+zero(L.id)+' 关 · '+L.name+' · '+countOf(L.id)+'/5 星',
     poster+'<p class="intro">'+L.reply+'</p>'+(has?relic(L):'')+goals(L,fresh)+times+
     actions(btn('重玩','retry','pale'),btn('委托簿','home','pale'),last?btn('看纪念册','collection'):btn('下一关 →','next')));
@@ -277,6 +297,8 @@ $('inner').addEventListener('click',ev=>{
     return
   }
   const fns={
+    warehouse:()=>enter(inspecting,false,'warehouse'),extra:()=>enter(inspecting,false,'extra'),
+    cards:()=>enter(inspecting,false,'cards'),
     close:closeSheet,home,start:()=>enter(inspecting),retry:()=>enter(L.id,true),
     fresh:()=>enter(inspecting,true),next:()=>{
       if(screen!=='result'||!L)return;

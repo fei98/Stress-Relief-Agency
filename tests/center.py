@@ -29,7 +29,7 @@ BRIDGE = """() => {
       send(503);
       return;
     }
-    if(action === 'capabilities')send(200,{android:true,configured:true,files:true,version:'0.2.0'});
+    if(action === 'capabilities')send(200,{android:true,configured:true,files:true,version:'0.3.0'});
     else if(action === 'login')send(payload.consent === true?200:499,{player});
     else if(action === 'logout')send(200);
     else if(payload.player !== player)send(401);
@@ -115,7 +115,7 @@ def check_local(browser, folder):
     event.value.save_as(backup)
     data=json.loads(backup.read_text(encoding='utf8'))
     assert data['profile']['name']=='云帆旅人' and data['profile']['avatar']==1
-    assert data['progress']['entries']=={} and data['progress']['v']==3
+    assert data['progress']['entries']=={} and data['progress']['v']==4
     assert not any(key in data for key in ['player','account','sync'])
     click(page,'profile')
     edit(page,'海风小屋',4)

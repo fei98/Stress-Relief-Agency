@@ -21,8 +21,12 @@ const Campaign = (() => {
       ensure(steps.length && steps.every(name=>/^[a-z][a-z0-9]*$/.test(name)) &&
         !sequences.has(steps.join('/')),'repeated sequence '+key);
       sequences.add(steps.join('/'));
-      ensure(steps.includes('console') ? steps.length===1 && actions.length===7 :
-        steps.length===actions.length,'action count '+key);
+      ensure(steps.length===actions.length && (!level.pauses || level.pauses.length===steps.length),'action count '+key);
+      if(steps.includes('console'))ensure(steps[0]==='console' && level.substeps?.length===7,'repair sequence '+key);
+      if(level.extra)ensure(steps.indexOf(level.extra.start)>0 &&
+        steps.indexOf(level.extra.end)>=steps.indexOf(level.extra.start),'revisit '+key);
+      if(steps.includes('box'))ensure(Number.isInteger(level.minimum) && level.minimum>0 &&
+        level.minimum<=Parcels.boxes.length,'warehouse '+key);
       ensure(steps.every((s,i)=>s!=='box'||i===0),'the parcel must open first');
       ensure(goals.length===5 && souvenir?.name && souvenir.icon && souvenir.note &&
         Number.isInteger(souvenir.goal) && goals[souvenir.goal],'souvenir '+key);
@@ -30,7 +34,7 @@ const Campaign = (() => {
         ensure(goal.label && (goal.flag ? steps[0]==='console' &&
           ['peel','precise','film','bright','photo'].includes(goal.flag) :
           goal.unassisted===true || (Number.isInteger(goal.step) && steps[goal.step] &&
-            (goal.skill || ['moves','chain','errors'].some(n=>Number.isInteger(goal[n]))))),'goal '+key);
+            (goal.skill || goal.cleanBox || ['moves','chain','errors'].some(n=>Number.isInteger(goal[n]))))),'goal '+key);
       }
       if(level.artwork)ensure(level.artwork===steps[steps.length-1],'artwork '+key);
       if(!engines)return;
@@ -77,6 +81,7 @@ const Campaign = (() => {
       if(goal.flag)return !!run.special?.[goal.flag];
       if(goal.unassisted)return !run.assisted;
       const m=run.metrics[goal.step];
+      if(goal.cleanBox)return m.first===true;
       if(goal.skill)return !!GAMES[d.steps[goal.step]][goal.skill](run.s);
       return m.moves>0 && (goal.moves==null || m.moves<=goal.moves) &&
         (goal.errors==null || m.errors<=goal.errors) && (goal.chain==null || m.chain>=goal.chain);
