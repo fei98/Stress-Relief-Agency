@@ -229,6 +229,7 @@ const SaveCheck = (() => {
       stepTimes:list(d.stepTimes,steps.length,time),embedded:frame?embedded(d.embedded,kind,crate):{},
       solved,finished:same(d.finished,false),work:works(d.work,level,k)
     };
+    if(level.batch&&solved)check(Campaign.status(level,out.s).ready);
     if(extra)out.extra=true;
     if(imported)out.imported=true;
     if(kind==='box') {
@@ -265,9 +266,11 @@ const SaveCheck = (() => {
     const level=Campaign.level(id);
     const result={stars:list(e.stars,level.goals.length,bool),plays:e.plays,done:true};
     if(own(e,'lastTime'))result.lastTime=time(e.lastTime);
+    if(level.batch)check(own(e,'art'));
     if(own(e,'art')){
       check(!!level.artwork);
       result.art=GAMES[level.artwork].validate(record(e.art),true);
+      if(level.batch)check(Campaign.status(level,result.art).ready);
     }
     if(own(e,'work'))result.work=works(e.work,level,level.steps.length);
     return result;
@@ -288,6 +291,9 @@ const SaveCheck = (() => {
       check(+id<=value.keys.length && Campaign.canEnter(result,+id));
     }
     check(Campaign.canEnter(result,result.last));
+    if(value.keys.length<Campaign.total&&Campaign.next(result)===value.keys.length+1&&!result.drafts[result.last]){
+      result.chapter=Campaign.pageOf(value.keys.length+1);
+    }
     return result;
   }
 

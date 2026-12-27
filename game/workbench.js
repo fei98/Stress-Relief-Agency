@@ -101,5 +101,6 @@ function paintBench(canvas,kind){
   const rect=canvas.parentNode.getBoundingClientRect();
   const ratio=min(2,devicePixelRatio||1,1880/max(rect.width,rect.height));
   canvas.width=max(1,round(rect.width*ratio));canvas.height=max(1,round(rect.height*ratio));
-  drawTimber(canvas.getContext('2d'),canvas.width,canvas.height,kind)
+  const draw=GAMES[kind]?.backdrop||drawTimber;
+  draw(canvas.getContext('2d'),canvas.width,canvas.height,kind)
 }

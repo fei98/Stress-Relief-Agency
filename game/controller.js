@@ -39,6 +39,9 @@ function enter(id,replay=false,route=''){
   R=saved||{k:extra?L.steps.indexOf(L.extra.start):0,s:null,crate:-1,work:{},extra,
     metrics:L.steps.map(metric),assisted:false,
     time:0,variant:recordFor(id).plays,embedded:{},finished:false,solved:false,stepTimes:L.steps.map(()=>0)};
+  if(!saved&&route==='extend'&&order.batch&&previous.art&&previous.done){
+    R.s=GAMES[order.artwork].validate(previous.art,false);
+  }
   if(cards && extra){
     R.k=order.steps.indexOf('arcade');
     R.work=JSON.parse(JSON.stringify(previous.work));
@@ -56,6 +59,10 @@ function startStep(){
   clearTransition();Q=null;effects=[];dropScene();
   T=L.steps[R.k];
   hideWarehouse();
+  $('batchDock').hidden=!L.batch;
+  $('batchDock').dataset.marker='';
+  $('deliver').hidden=true;
+  $('reset').title=L.batch?'只重做当前物件':'重置这一步';
   $('reset').hidden=false;
   $('levelName').textContent=L.name;
   if(T==='box'){
@@ -72,6 +79,7 @@ function startStep(){
   $('hint').disabled=false;
   $('embed').hidden=!frame;canvas.hidden=frame;$('vista').hidden=frame;
   app.classList.toggle('onBench',!frame);
+  app.dataset.station=T;
   $('progress').innerHTML=L.steps.map((_,i)=>'<i class="'+(i<R.k?'past':i===R.k?'now':'')+'"></i>').join('');
   $('progress').hidden=L.steps.length===1;
   $('playFoot').classList.toggle('embedded',frame);
@@ -144,7 +152,11 @@ $('againStep').onclick=againStep;
 $('proceed').onclick=$('leaveLoop').onclick=proceed;
 function resetStep(){
   if(!active||R.finished||R.solved)return;
-  cancelDrag();clearTransition();R.s=null;R.solved=false;R.metrics[R.k]=metric();
+  cancelDrag();clearTransition();
+  if(L.batch){
+    screen='play';engine.restart(S);engine.restore?.(S);feedback();persist();wake();return
+  }
+  R.s=null;R.solved=false;R.metrics[R.k]=metric();
   screen='play';R.assisted=R.metrics.some(m=>!!m.helped);
   if(T==='console'){send('reset');return}
   if(T==='box'&&!R.practice&&R.crate>=0&&!db.stock[R.crate]?.cleared)db.stock[R.crate]=null;
@@ -158,8 +170,30 @@ function stepForward(){
   if(R.k===L.steps.length-1){completed();return}
   R.k++;R.s=null;R.embedded={};lastTime=performance.now();startStep()
 }
+// The player decides when to deliver. Reaching the minimum never changes scenes.
+function updateBatch(){
+  const batch=L.batch;
+  const {done,parts,ready}=Campaign.status(L,S);
+  const marker=parts.map(Number).join('')+Number(ready)+Number(R.solved);
+  if($('batchDock').dataset.marker===T+marker)return;
+  $('batchDock').dataset.marker=T+marker;
+  $('batchCount').textContent=done+' / '+batch.total+' '+batch.unit;
+  $('batchSlots').innerHTML=parts.map(on=>'<i class="'+(on?'full':'')+'"></i>').join('');
+  $('batchHint').textContent=R.solved?'正在收好作品…':
+    ready?(done===batch.total?'全部完成':'可继续玩，也可交付'):
+    done>=batch.need?'还需要不同的器形':
+    T==='clay'?'做出两种器形可交付':'再做 '+(batch.need-done)+' '+batch.unit+'可交付';
+  $('deliver').hidden=R.solved||!ready;
+}
+$('deliver').onclick=()=>{
+  if(!active||!L?.batch||R.solved||R.finished||Q||modal.open||!Campaign.status(L,S).ready)return;
+  S=R.s=engine.validate(S,true);
+  engine.restore?.(S);
+  unlockAudio();solve()
+};
 function feedback(){
   if(!engine||!active||!R)return;
+  if(L.batch)updateBatch();
   $('hint').disabled=!!R.solved;
   const a=engine.guide(S),act=L.actions[R.k];
   $('goal').textContent=R.solved?'✓ '+act+'完成':a[0];
@@ -224,7 +258,7 @@ function sizeBoard(){
   if(!active||!engine)return;
   const a=$('stageArea').getBoundingClientRect(),k=min(a.width/720,a.height/810);
   if(k<=0)return;
-  const key=[a.width,a.height,devicePixelRatio].join(',');
+  const key=[T,a.width,a.height,devicePixelRatio].join(',');
   if(key!==vistaFrame){paintBench($('vista'),T);vistaFrame=key}
   const px=min(2.7,devicePixelRatio||1);
   canvas.style.width=720*k+'px';canvas.style.height=810*k+'px';

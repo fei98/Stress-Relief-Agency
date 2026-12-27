@@ -29,7 +29,7 @@ BRIDGE = """() => {
       send(503);
       return;
     }
-    if(action === 'capabilities')send(200,{android:true,configured:true,files:true,version:'0.3.0'});
+    if(action === 'capabilities')send(200,{android:true,configured:true,files:true,version:'0.4.0'});
     else if(action === 'login')send(payload.consent === true?200:499,{player});
     else if(action === 'logout')send(200);
     else if(payload.player !== player)send(401);

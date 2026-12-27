@@ -27,7 +27,20 @@ const {soundLabel, unlockAudio, beep, peelSound, stopPeelAudio, getEffectVolume,
     squeeze: [.186, .126, .094],
     drip:    [.161, .120, .062],
     cream:   [.94, .117, 0],
-    peel:    [1.53, .206, 0]
+    peel:    [1.53, .206, 0],
+    rain:    [.217, .088, .078],
+    wipe:    [.195, .084, .075],
+    shave:   [.229, .089, .097],
+    cut:     [.164, .107, .050],
+    crack:   [.330, .125, .071],
+    chime:   [.658, .103, .092],
+    thread:  [.191, .084, .078],
+    reel:    [.120, .088, .045],
+    pour:    [.239, .091, .087],
+    flame:   [.271, .099, .086],
+    wheel:   [.256, .085, .108],
+    glaze:   [.224, .092, .077],
+    glide:   [.295, .092, .090]
   };
 
   // Each material is rendered once at the device sample rate. Short pulses excite
@@ -142,6 +155,75 @@ const {soundLabel, unlockAudio, beep, peelSound, stopPeelAudio, getEffectVolume,
           texture(at, amount * 1.7, 610, 3170, .003);
         }
         break;
+      case 'rain':
+        texture(.0001, .57, 640, 8600, .092, .012);
+        for(let i=0;i<66;i++)texture(rand()*.148,.18+rand()*.47,1400,8900,.008);
+        for(let i=0;i<9;i++){
+          const f=790+rand()*1230;
+          ring(.002+rand()*.16,.046,f,f*1.48,.008,.007)
+        }
+        break;
+      case 'wipe':
+        texture(.0009,.87,230,1950,.068,.008);
+        texture(.046,.34,2100,7350,.059,.004);
+        ring(.003,.047,380,579,.081,.075);ring(.067,.043,580,276,.038,.018);
+        break;
+      case 'shave':
+        texture(.001,.37,1000,7300,.104,.013);
+        for(let i=0;i<54;i++){
+          const a=rand()*.182;
+          texture(a,.25+rand()*.42,410,4080,.0043)
+        }
+        ring(.004,.047,411,726,.07,.043);break;
+      case 'cut':
+        texture(0,1.4,1210,6950,.011);texture(.006,.68,560,4110,.021);
+        ring(.013,.29,921,380,.014,.007);ring(.028,.20,289,213,.027);break;
+      case 'crack':
+        for(const t of [0,.008,.017,.043,.071,.118]){
+          texture(t,1.23*Math.exp(-t*12),590,8470,.006);
+          const f=1700+rand()*1350;
+          ring(t,.37*Math.exp(-t*15),f,f*.84,.017,.004)
+        }
+        ring(.004,.55,753,241,.025,.016);
+        texture(.011,.55,230,1240,.052,.002);break;
+      case 'chime': {
+        // Impulse response of a suspended metal slat with inharmonic partials.
+        texture(0,.14,1800,7800,.003);
+        for(const [f,level,damp] of [[1158,.56,.163],[1171,.28,.117],[3025,.26,.105],[4587,.12,.084],[6292,.08,.057]])
+          ring(.002,level,f,f,damp);
+        break;
+      }
+      case 'thread':
+        texture(.003,.65,530,2100,.084,.014);
+        for(let j=0;j<17;j++)texture(.012+j*.008,.11+rand()*.08,1020,6750,.008);
+        break;
+      case 'reel':
+        texture(.001,.76,890,4860,.008);
+        ring(.002,.26,579,457,.014);ring(.003,.14,1463,1307,.012);
+        texture(.031,.48,720,4110,.009);ring(.032,.19,386,304,.019);break;
+      case 'pour':
+        for(let j=0;j<36;j++){
+          const f=410+rand()*790;
+          ring(.003+rand()*.163,.079+rand()*.125,f,f*(1.33+rand()*.6),.013,.007)
+        }
+        texture(0,.37,251,1140,.1,.008);break;
+      case 'flame':
+        texture(.0002,.56,1440,7270,.027);
+        texture(.012,.8,330,1540,.102,.017);
+        ring(.0007,.26,1373,1110,.013);
+        ring(.011,.09,487,157,.061,.036);break;
+      case 'wheel':
+        texture(.001,.59,150,960,.091,.01);
+        texture(.02,.28,890,2640,.085,.029);
+        ring(.008,.056,329,250,.086,.082);break;
+      case 'glaze':
+        texture(.003,.63,330,2040,.068,.009);
+        for(let i=0;i<22;i++)texture(.007+i*.006,.15,710,3340,.017);
+        ring(.005,.092,669,323,.057,.033);break;
+      case 'glide':
+        ring(.003,.27,449,405,.057);ring(.004,.13,1320,1274,.049);
+        for(let i=0;i<8;i++)texture(.003+i*.021,.38,550,5300,.009);
+        texture(.004,.5,102,1052,.098,.037);break;
       case 'peel': {
         // An irregular train of adhesive releases over a quieter paper rasp.
         let grit = 0;

@@ -1,0 +1,78 @@
+#batchDock{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#173e37;position:relative;min-height:47px;border-top:1px solid #ffffff1f;flex:none;padding:6px max(5%,(100% - 700px)/2)}
+.batchRead,#batchSlots{display:flex;align-items:center;gap:9px}
+.batchRead strong{white-space:nowrap;font-size:14px;color:#ffebac;font-variant-numeric:tabular-nums}
+#batchSlots{gap:4px}
+#batchSlots i{height:10px;width:10px;border:1px solid #ebdda480;background:#0f2d27;border-radius:50%}
+#batchSlots i.full{background:#89e2aa;border-color:#95e7a7;box-shadow:0 0 5px #84bf853e}
+#batchHint{font-size:13px;letter-spacing:.02em;color:#dbeadb;text-align:center}
+#deliver{font-size:14px;min-height:33px;padding:3px 15px;gap:3px;flex:none}
+#deliver svg,.endpaper svg{width:15px;height:15px}
+#orders.finalPage{grid-template-rows:minmax(0,1fr) minmax(0,2fr)}
+.endpaper{border-top:1px dashed #a87f495c;display:flex;flex-direction:column;gap:10px;color:#375e4a;min-height:0;overflow:hidden}
+.endpaper small{color:#a06339;font-size:15px;letter-spacing:.25em;font-weight:750}
+.endpaper>span:last-child{display:flex;align-items:center;font-size:14px}
+.sealTrail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:1fr 1fr;max-height:65%;gap:4px 10px;align-items:center;justify-items:center}
+.sealTrail img{max-width:100%;max-height:100%;height:min(7.5vh,64px);filter:grayscale(1);opacity:.39}
+.sealTrail .collected{opacity:1;filter:none}
+.sealTrail img:nth-child(2n){transform:rotate(6deg)}
+.sealTrail img:nth-child(2n+1){transform:rotate(-6deg)}
+.galleryHeading{margin:22px 0 12px;font-weight:750;letter-spacing:.04em;border-top:1px dashed #96846177;padding-top:14px}
+.galleryHeading small{font-weight:500;font-size:13px;color:#7e7355;margin-left:9px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:14px;margin-bottom:16px}
+.gallery .workPhoto{float:none;margin:0;transform:none;max-width:100%;display:flex;flex-direction:column;justify-content:flex-start;align-items:center;color:#67533c;gap:8px;padding:6px 6px 11px;font-size:14px;font-weight:650}
+.gallery .workPhoto:only-child{width:min(280px,100%);margin:auto}
+.gallery .workPhoto canvas{width:100%;max-width:100%}
+.artPrint{margin:0;padding:8px;background:#fffef6;box-shadow:0 3px 12px #62411530}
+.artPrint canvas{width:100%;display:block;max-height:60dvh;object-fit:contain}
+@media(max-width:510px){
+  #batchDock{gap:7px;padding-inline:12px}
+  #batchHint{font-size:12px}
+  #batchSlots i{width:8px;height:8px}
+  #batchSlots{gap:3px}
+  #deliver{padding-inline:9px;font-size:14px}
+  .batchRead strong{font-size:13px}
+  .gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .gallery .workPhoto:only-child{grid-column:1/-1}
+  .gallery .workPhoto{font-size:12px}
+  .sealTrail{gap:5px 8px}
+  .endpaper{gap:7px}
+  .endpaper small{font-size:13px}
+  .endpaper>span:last-child{font-size:13px}
+}
+@media(max-width:360px){
+  #batchSlots{display:none}
+  #batchDock{min-height:41px}
+  #app.onBench #top{padding-block:9px}
+  .endpaper{gap:4px}
+  .endpaper small{display:none}
+}
+@media(max-height:560px) and (orientation:landscape){
+  #app.onBench #playFoot{min-height:38px;padding-block:5px}
+  #app.onBench #top{padding-block:4px}
+  #batchDock{position:absolute;width:136px;left:4%;top:24%;flex-direction:column;justify-content:center;gap:10px;padding:10px 6px;border:0;border-radius:15px;z-index:3;box-shadow:0 3px 8px #102a2533}
+  #play{isolation:isolate}
+  .batchRead{flex-direction:column;gap:4px}
+  #batchHint{font-size:12px}
+  .endpaper small{display:none}
+  .endpaper{gap:6px}
+  .endpaper>span:last-child{font-size:12px}
+}
+@media(max-height:560px) and (orientation:landscape) and (max-width:720px){
+  #batchDock{left:6px;width:104px}
+}
+
+.letter .roomLine{clear:both}
+.itinerary .past::before{content:"✓ ";font-weight:800}
+#app[data-station="glass"].onBench #playFoot{background:linear-gradient(#31202c,#153f37)}
+#app[data-station="glass"].onBench #batchDock{background:#152c40}
+@media(max-width:420px){
+  .letter .roomLine{font-size:13px}
+  #sheet .letter .shelf{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .shelf button{overflow-wrap:anywhere}
+}
+@media(max-height:540px) and (orientation:landscape) and (max-aspect-ratio:3/2){
+  #app #batchDock{position:relative;left:auto;top:auto;flex-direction:row;width:100%;padding:3px 12px;min-height:36px;justify-content:space-around;border-radius:0}
+  #batchDock .batchRead{flex-direction:row}
+  #batchDock #batchSlots{display:none}
+  #batchDock #deliver{min-height:28px}
+}

@@ -140,6 +140,8 @@ function emblem(g,k,x,y,s=1){
   turn(g,x,y,s,0,()=>{
     const red='#d85736',teal='#277e72',sun='#ffbe4a';
     switch(k){
+    case '雨船':case '皂印':case '金叶':case '鱼牌':case '星灯罩':case '螺印':case '航星':
+    case '窗':case '皂花':case '风铃':case '毛线':case '蜡烛':case '陶罐':case '彩玻灯':studioMark(g,k);break;
     case '猫':cat(g,0,5,.88,undefined,false);break;
     case '纸船':sail(g,0,8,.94);break;
     case '月亮':

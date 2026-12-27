@@ -11,7 +11,9 @@ BASELINE = {
     "snap": -35.2, "move": -41, "pop": -43.4, "tick": -50.7,
     "collect": -39.8, "spark": -42.2, "peel": -33.6,
 }
-CUES = [*BASELINE, "wrong", "glass", "squeeze", "drip", "cream"]
+CUES = [*BASELINE, "wrong", "glass", "squeeze", "drip", "cream",
+        "rain", "wipe", "shave", "cut", "crack", "chime", "thread", "reel",
+        "pour", "flame", "wheel", "glaze", "glide"]
 
 HARNESS = """
 const $ = id => document.getElementById(id), icon = s => s, db = {sound:true};

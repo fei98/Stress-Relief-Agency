@@ -238,6 +238,8 @@ def check_zero_stars(page, old):
     seed(page, zero)
     page.goto(ORIGIN + "same")
     verify_stats(page, 4, 3, 0, 0)
+    assert page.locator('#orders [data-order="4"]').is_visible()
+    tap(page, '#jump [data-chapter="0"]')
     tap(page, '#orders [data-order="2"]')
     assert not page.locator("#sheet [data-action=extra]").count()
     close(page)

@@ -133,7 +133,7 @@ function embedded(consoleMode){
   return s
 }
 const scenes={parcel:embedded(false),repair:embedded(true)};
-const moduleNames=['webview','paint','landscape','workbench','parcels','labels','tart','tea','arcade','campaign','savecheck','vault','platform','cloud','book','center','audio','warehouse','controller'];
+const moduleNames=['webview','paint','landscape','workbench','parcels','labels','tart','tea','arcade','rain','soap','ice','yarn','wax','clay','glass','campaign','savecheck','vault','platform','cloud','book','center','audio','warehouse','souvenirs','controller'];
 // Validate the catalog against the exact set of modules in this build, without DOM access.
 const registry=moduleNames.slice(moduleNames.indexOf('workbench')+1,moduleNames.indexOf('savecheck'));
 vm.runInNewContext('const GAMES=Object.create(null);\n'+registry.map(n=>source(n+'.js')).join('\n')+
@@ -141,7 +141,7 @@ vm.runInNewContext('const GAMES=Object.create(null);\n'+registry.map(n=>source(n
 const body=moduleNames.map(n=>source(n+'.js')).join('\n\n');
 const js="(() => {\n'use strict';\nconst BOOK="+JSON.stringify(catalog)+";\nconst SCENES="+JSON.stringify(scenes)+";\n"+body+"\n})();";
 new Function(js);
-const html=source('shell.html').replace('/* STYLE */',()=>source('theme.css')+'\n'+source('center.css')+'\n'+source('warehouse.css')).replace('/* SCRIPT */',()=>js.replaceAll('</script','<\\/script'))+'\n';
+const html=source('shell.html').replace('/* STYLE */',()=>source('theme.css')+'\n'+source('center.css')+'\n'+source('warehouse.css')+'\n'+source('collection.css')).replace('/* SCRIPT */',()=>js.replaceAll('</script','<\\/script'))+'\n';
 const dest=path.join(root,'index.html');
 if(process.argv.includes('--check')){
   if(!fs.existsSync(dest)||html!==read('index.html')+'\n')throw new Error('Run node tools/build.mjs to refresh index.html');

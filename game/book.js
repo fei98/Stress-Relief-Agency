@@ -154,14 +154,19 @@ function chapter(n,write=true){
   $('starCount').textContent=BOOK.levels.reduce((s,v)=>s+countOf(v.id),0);
   $('starLimit').textContent=Campaign.totalStars;
   const target=highlight();
+  $('orders').classList.toggle('finalPage',orders.length===1&&orders[0].key==='glass');
   $('orders').innerHTML=orders.map(d=>{
     const e=recordFor(d.id),draft=currentDraft(d.id),locked=!Campaign.canEnter(db,d.id);
-    const state=locked?icon('lock'):draft?'继续':e.done?'重玩':d.id===target?'接单':'开始';
+    const kept=d.batch&&(draft?.s||e.art);
+    const view=kept?Campaign.status(d,kept):null;
+    const state=locked?icon('lock'):draft?'继续':e.done?(view&&view.done<d.batch.total?'补做':'重玩'):d.id===target?'接单':'';
+    const summary=view?'已做 '+view.done+' / '+d.batch.total+' '+d.batch.unit+' · '+d.focus:d.tag;
     return '<button class="job" data-order="'+d.id+'" '+(locked?'disabled aria-label="'+d.name+'，完成第 '+(d.id-1)+' 关后解锁"':'')+'>'+
       '<img alt="" class="pic" src="'+photoFor(d.id)+'"><span class="line"><span class="name"><small>'+zero(d.id)+'</small>'+d.name+
-      '</span><span class="jobTag">'+d.tag+'</span>'+stampRow(e.stars)+'</span>'+
+      '</span><span class="jobTag">'+summary+'</span>'+stampRow(e.stars)+'</span>'+
       '<span class="tail '+(d.id===target?'hot':'')+'">'+state+(locked?'':icon('right'))+'</span></button>'
   }).join('');
+  if($('orders').classList.contains('finalPage'))endpaper(orders[0]);
   $('jump').innerHTML=pages.length<=1?'':pages.map((s,j)=>'<button class="'+(j===db.chapter?'on':'')+
     '" aria-label="切换到委托簿第 '+(j+1)+' 页" data-chapter="'+j+'"><i></i></button>').join('');
   $('resume').innerHTML=(currentDraft(target)?'继续委托':recordFor(target).done?'再玩一关':'开始委托')+' '+zero(target)+icon('right');
@@ -169,7 +174,7 @@ function chapter(n,write=true){
 }
 function pageMode(show){
   $('leaveLoop').hidden=true;$('linger').hidden=true;
-  if(!show){visitingWarehouse=false;hideWarehouse()}
+  if(!show){visitingWarehouse=false;hideWarehouse();$('batchDock').hidden=true;delete app.dataset.station}
   active=show;$('home').hidden=show;$('play').hidden=!show;
   for(const id of ['brand','stars','album','profile','settings'])$(id).hidden=show;
   for(const id of ['playTitle','back','help','reset'])$(id).hidden=!show;
@@ -208,8 +213,7 @@ function shelf(album=false){
         '<img alt="" src="'+pic(album?d.souvenir.icon:d.icon)+'"><strong>'+zero(d.id)+'</strong>'+
         '<span>'+(album?(found?d.souvenir.name:'待发现'):d.name)+'</span>'+(locked?icon('lock'):stampRow(recordFor(d.id).stars))+'</button>'
     }).join('')+'</div>'+
-    art.map(d=>'<figure class="workPhoto"><canvas data-art="'+d.id+'"></canvas><figcaption>'+d.name+
-      ' · 最近一次作品</figcaption></figure>').join('')+
+    gallery(art)+
     (album?'<aside>重玩可以补星。完成新的作品后，纪念册会展示最新的一件。</aside>':''),Campaign.total>6);
   for(const d of art)drawArtwork(d)
 }
@@ -219,14 +223,19 @@ function briefing(id,ingame=false){
   screen=ingame?'letter':'brief';
   const e=recordFor(id),run=currentDraft(id),index=stageIndex(d,run);
   const extra=e.done&&d.extra&&!run&&(d.key!=='lemon-tart'||e.art);
-  const location=d.minimum?'<div class="roomLine">仓库已拆 '+readyBoxes()+' / '+db.stock.length+' 箱 · 进度分别保存</div>':'';
+  const batchState=d.batch&&(run?.s||e.art);
+  const count=batchState?Campaign.status(d,batchState).done:0;
+  const location=d.batch?'<div class="roomLine">'+(batchState?'已做 '+count+' / '+d.batch.total+' '+d.batch.unit+' · ':'')+
+    (d.key==='clay'?'做出两种器形就能交付':'完成 '+d.batch.need+' '+d.batch.unit+'就能交付')+
+    (count<d.batch.total?'，剩下的可以回来做。':'。')+'</div>':d.minimum?'<div class="roomLine">仓库已拆 '+readyBoxes()+' / '+db.stock.length+' 箱 · 进度分别保存</div>':'';
   const memo=Campaign.collected(db,id)?relic(d):'';
   const footer=ingame?actions(btn('回到委托','close')):actions(
+    ...(d.batch&&e.done&&!run&&e.art?[btn('接着做','extend','yellow')]:[]),
     ...(d.minimum&&e.done?[btn('回仓库','warehouse','warehouseLink')]:[]),
     ...(extra&&d.artwork==='arcade'&&e.art&&e.work?.buttons&&e.work?.contacts?[btn('直接玩卡带','cards','warehouseLink')]:[]),
     ...(extra?[btn(d.extra.label,'extra','warehouseLink')]:[]),
-    ...(run?[btn('从头再来','fresh','pale')]:[]),btn(run?'继续委托':e.done?'再次挑战':'接受委托','start'));
-  const route=d.actions.map((act,i)=>'<span class="'+(run&&i===index?'current':i<index?'past':'')+'">'+act+'</span>').join('<i>›</i>');
+    ...(run?[btn('从头再来','fresh','pale')]:[]),btn(run?'继续委托':e.done&&d.batch?'重新做一批':e.done?'再次挑战':'接受委托','start',!run&&e.done&&d.batch&&e.art?'pale':'yellow'));
+  const route=(d.batch?.items||d.actions).map((act,i)=>'<span class="'+(d.batch?(d.key!=='clay'&&batchState&&Campaign.status(d,batchState).parts[i]?'past':''):(run&&i===index?'current':i<index?'past':''))+'">'+act+'</span>').join('<i>›</i>');
   popDialog(d.name,BOOK.chapters[d.chapter]+'　·　第 '+zero(id)+' 号委托',
     '<img class="introImg" alt="" src="'+photoFor(id)+'"><p class="intro">'+d.ask+'</p><div class="itinerary">'+route+'</div>'+
     location+goals(d)+memo+'<aside>完成委托就能继续。星星可以分次拿齐。'+(!storage?' 本次进度请及时导出备份。':'')+'</aside>'+footer)
@@ -254,8 +263,10 @@ function relic(d){
 function drawArtwork(d) {
   const canvas=$('inner').querySelector('[data-art="'+d.id+'"]');
   if(!canvas)return;
-  canvas.width=720;canvas.height=810;
+  const scale=canvas.closest('.gallery') ? .5 : 1;
+  canvas.width=720*scale;canvas.height=810*scale;
   const g=canvas.getContext('2d');
+  g.scale(scale,scale);
   drawTimber(g,720,810,d.artwork);
   const e=recordFor(d.id);
   if(d.artwork==='frost' && e.work?.jam && e.work?.jelly)GAMES.jam.tray(g,{...e.work,frost:e.art});
@@ -270,10 +281,12 @@ function result(fresh){
   const times='<details class="times"><summary>回看这次委托</summary><div class="goalLine">总用时　'+total.toFixed(1)+' 秒</div>'+spans.map((t,i)=>
     !t?'':'<div class="goalLine">'+names[i]+'　'+Number(t).toFixed(1)+' 秒</div>').join('')+'</details>';
   const poster=e.art?'<figure class="workPhoto"><canvas data-art="'+L.id+'"></canvas><figcaption>你的作品已收入纪念册</figcaption></figure>':'';
+  const batchRecap=L.batch?'<p class="roomLine">已做 '+Campaign.status(L,e.art).done+' / '+L.batch.total+' '+L.batch.unit+
+    ' · '+(Campaign.status(L,e.art).done===L.batch.total?'全部完成':'随时可以回来补做')+'</p>':'';
   const end=R.extra?'新回忆已收好':last?'委托全部完成':e.plays>1?'委托完成':'已解锁 · '+Campaign.level(L.id+1).name;
   popDialog(end,'第 '+zero(L.id)+' 关 · '+L.name+' · '+countOf(L.id)+'/5 星',
-    poster+'<p class="intro">'+L.reply+'</p>'+(has?relic(L):'')+goals(L,fresh)+times+
-    actions(btn('重玩','retry','pale'),btn('委托簿','home','pale'),last?btn('看纪念册','collection'):btn('下一关 →','next')));
+    poster+'<p class="intro">'+L.reply+'</p>'+batchRecap+(has?relic(L):'')+goals(L,fresh)+times+
+    actions(L.batch&&Campaign.status(L,e.art).done<L.batch.total?btn('接着做','more','pale'):btn('重玩','retry','pale'),btn('委托簿','home','pale'),last?btn('看纪念册','collection'):btn('下一关 →','next')));
   if(e.art)drawArtwork(L)
 }
 function note(s,duration=1550){
@@ -285,12 +298,14 @@ function clearTransition(){
 }
 function closeSheet(){
   if(accountBack())return;
+  if(screen==='art')return shelf(true);
   if(screen==='result')return home();
   hideDialog();screen=active?'play':'home'
 }
 $('inner').addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b)return;
   if(b.disabled)return;
+  if(b.dataset.view){visitArt(Number(b.dataset.view));return}
   if(b.dataset.order){
     const n=Number(b.dataset.order);
     if(Campaign.canEnter(db,n))briefing(n);
@@ -299,6 +314,7 @@ $('inner').addEventListener('click',ev=>{
   const fns={
     warehouse:()=>enter(inspecting,false,'warehouse'),extra:()=>enter(inspecting,false,'extra'),
     cards:()=>enter(inspecting,false,'cards'),
+    extend:()=>enter(inspecting,false,'extend'),more:()=>enter(L.id,false,'extend'),
     close:closeSheet,home,start:()=>enter(inspecting),retry:()=>enter(L.id,true),
     fresh:()=>enter(inspecting,true),next:()=>{
       if(screen!=='result'||!L)return;
@@ -316,7 +332,7 @@ $('jump').onclick=e=>{const b=e.target.closest('button');if(b)chapter(+b.dataset
 $('prevChapter').onclick=()=>chapter(db.chapter-1);$('nextChapter').onclick=()=>chapter(db.chapter+1);
 $('resume').onclick=()=>briefing(highlight());$('all').onclick=()=>shelf(false);$('album').onclick=()=>shelf(true);
 $('back').onclick=home;$('help').onclick=()=>briefing(L.id,true);$('hint').onclick=()=>hint(false);
-$('reset').onclick=()=>{screen='reset';popDialog('重试这一步？',L.name,'<p>这一步会恢复到开始状态。前面的步骤、已获星星和已找到的纪念物会保留。</p>'+actions(btn('继续玩','close','pale'),btn('重试','reset')))};
+$('reset').onclick=()=>{screen='reset';popDialog(L.batch?'重做当前这件？':'重试这一步？',L.name,(L.batch?'<p>只重做手上这件。其他物件、已经拿到的星和纪念物会保留。</p>':'<p>这一步会恢复到开始状态。前面的步骤、已获星星和已找到的纪念物会保留。</p>')+actions(btn('继续玩','close','pale'),btn('重试','reset')))};
 let swipeStart=null;
 $('land').addEventListener('pointerdown',e=>{swipeStart=e.clientX});
 $('land').addEventListener('pointerup',e=>{if(Campaign.pages.length>1&&swipeStart!==null&&abs(e.clientX-swipeStart)>48)chapter(db.chapter+(e.clientX<swipeStart?1:-1));swipeStart=null});

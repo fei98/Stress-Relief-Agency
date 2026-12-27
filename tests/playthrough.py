@@ -1,4 +1,5 @@
 """Touch-driven end-to-end checks against the built game, using a fresh local profile."""
+import sys
 import argparse
 import json
 import math
@@ -157,7 +158,10 @@ def pause_at_step(n,k):
     check(page.locator('#againStep').is_visible(),'No opportunity to repeat the step')
 
 def resume(n):
+    if opts.output:
+        (opts.output/f"resume-{n:02}.json").write_text(json.dumps(saved(),ensure_ascii=False),encoding="utf8")
     page.reload()
+    check(page.locator('#starCount').inner_text()==str(sum(sum(d['stars']) for d in saved()['entries'].values())),'Cannot read save after reload')
     page.locator('#resume').click()
     page.locator('[data-action=start]').click()
     page.wait_for_timeout(190)
@@ -373,6 +377,25 @@ def cartridges():
     shot('birds')
     tap(580,735)
 
+def collection_level(n):
+    from replay_rain_ice import rain,ice
+    from replay_soap_wax import soap,wax
+    from replay_yarn_clay import yarn,clay
+    from replay_glass import glass
+    play={4:rain,5:soap,6:ice,7:yarn,8:wax,9:clay,10:glass}[n]
+    check(page.locator('#deliver').is_hidden(),('Unexpected early delivery',n))
+    shot(f"order-{n:02}")
+    play(sys.modules[__name__])
+    page.locator('#deliver').wait_for(timeout=5000)
+    check(len(page.locator('#batchSlots .full').all())==CATALOG[n-1]['batch']['total'],('Incomplete batch',n))
+    shot(f"done-{n:02}")
+    if opts.continuity:
+        old=draft(n)['s']
+        resume(n)
+        check(draft(n)['s']==old,('Reload changed the finished works',n))
+        page.locator('#deliver').wait_for()
+    page.locator('#deliver').click()
+
 def claim(n):
     page.locator('#sheet [data-action=retry]').wait_for(state='visible',timeout=11000)
     flags=saved()['entries'][str(n)]['stars']
@@ -384,7 +407,8 @@ def claim(n):
 
 def revisit():
     first=saved()
-    page.locator('#orders [data-order="3"]').click()
+    page.locator('#all').click()
+    page.locator('#sheet [data-order="3"]').click()
     page.locator('#sheet [data-action=cards]').wait_for()
     shot('revisit')
     page.locator('[data-action=cards]').click()
@@ -454,6 +478,7 @@ with sync_playwright() as p:
                     forceWait(3,1)
                 else:proceed(3,1)
                 cartridges()
+            elif 4<=n<=10:collection_level(n)
             else:raise AssertionError('Add a playthrough for this order')
             claim(n)
             if n==3:
@@ -467,6 +492,16 @@ with sync_playwright() as p:
                 page.locator('#sheet canvas[data-art="2"]').wait_for()
                 shot('album')
                 page.locator('#sheet [data-action=close]').click()
+        if opts.through==10:
+            page.locator('#album').click()
+            page.locator('[data-view="10"]').wait_for()
+            check(page.locator('[data-view]').count()==9,'Gallery is missing works')
+            shot('combined-album')
+            page.locator('[data-view="10"]').click()
+            page.locator('.artPrint canvas').wait_for()
+            shot('glass-gallery')
+            page.locator('#sheet .dHead [data-action=close]').click()
+            page.locator('#sheet .dHead [data-action=close]').click()
         if opts.continuity and opts.through>=3:revisit()
         count=sum(sum(d['stars']) for d in saved()['entries'].values())
         print('TOTAL',count,'stars',flush=True)

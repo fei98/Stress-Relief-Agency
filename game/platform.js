@@ -4,7 +4,7 @@ const Platform = (() => {
   const pending = new Map();
   let port = null;
   let sequence = 0;
-  const capabilities = {android:false, configured:false, files:false, version:'0.3.0'};
+  const capabilities = {android:false, configured:false, files:false, version:'0.4.0'};
 
   function failure(status) {
     const error = new Error('Platform request failed');

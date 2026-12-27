@@ -30,8 +30,14 @@ const Campaign = (() => {
       ensure(steps.every((s,i)=>s!=='box'||i===0),'the parcel must open first');
       ensure(goals.length===5 && souvenir?.name && souvenir.icon && souvenir.note &&
         Number.isInteger(souvenir.goal) && goals[souvenir.goal],'souvenir '+key);
+      if(level.batch){
+        const {total,need,items,unit}=level.batch;
+        ensure(Number.isInteger(total)&&Number.isInteger(need)&&need>=1&&need<total&&items.length&&unit&&
+          steps.length===1&&level.artwork===steps[0]&&goals.every((g,n)=>g.badge===n),
+          'collection data '+key);
+      }
       for(const goal of goals) {
-        ensure(goal.label && (goal.flag ? steps[0]==='console' &&
+        ensure(goal.label && (level.batch ? Number.isInteger(goal.badge) : goal.flag ? steps[0]==='console' &&
           ['peel','precise','film','bright','photo'].includes(goal.flag) :
           goal.unassisted===true || (Number.isInteger(goal.step) && steps[goal.step] &&
             (goal.skill || goal.cleanBox || ['moves','chain','errors'].some(n=>Number.isInteger(goal[n]))))),'goal '+key);
@@ -45,6 +51,7 @@ const Campaign = (() => {
       }
       for(const goal of goals)if(goal.skill)ensure(goal.step===steps.length-1 &&
           typeof engines[steps[goal.step]][goal.skill]==='function','skill '+key);
+      if(level.batch)ensure(['progress','badges','restart'].every(method=>typeof engines[steps[0]][method]==='function'),'collection handlers '+key);
       if(level.artwork)ensure(typeof engines[level.artwork].portrait==='function','missing portrait '+key);
     });
     return true;
@@ -76,7 +83,13 @@ const Campaign = (() => {
     if(data.drafts[data.last] && canEnter(data,data.last))return data.last;
     return next(data) || data.last;
   }
+  function status(d,state){
+    const engine=GAMES[d.steps[0]],parts=engine.progress(state);
+    const done=parts.filter(Boolean).length;
+    return {done,parts,ready:done>=d.batch.need&&(!engine.canDeliver||engine.canDeliver(state))}
+  }
   function evaluate(d,run) {
+    if(d.batch)return GAMES[d.artwork].badges(run.s);
     return d.goals.map(goal=>{
       if(goal.flag)return !!run.special?.[goal.flag];
       if(goal.unassisted)return !run.assisted;
@@ -87,5 +100,5 @@ const Campaign = (() => {
         (goal.errors==null || m.errors<=goal.errors) && (goal.chain==null || m.chain>=goal.chain);
     });
   }
-  return {checkBook,embedded,pages,pageOf,level,total,totalStars,keys,next,suggested,canEnter,collected,evaluate};
+  return {checkBook,embedded,pages,pageOf,level,total,totalStars,keys,next,suggested,canEnter,collected,status,evaluate};
 })();

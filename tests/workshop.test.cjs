@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const {webcrypto} = require('node:crypto');
 const source = name => fs.readFileSync(path.join(__dirname, '..', 'game', name),'utf8');
 const BOOK = JSON.parse(source('levels.json'));
-const code=['parcels','labels','tart','tea','arcade','campaign','savecheck','vault'].map(name=>source(name+'.js')).join('\n');
+const code=['parcels','labels','tart','tea','arcade','rain','soap','ice','yarn','wax','clay','glass','campaign','savecheck','vault'].map(name=>source(name+'.js')).join('\n');
 const {Campaign,SaveCheck,Vault,GAMES,Parcels}=vm.runInNewContext('const GAMES=Object.create(null);\n'+code+
   '\n;({Campaign,SaveCheck,Vault,GAMES,Parcels})',{BOOK,crypto:webcrypto,TextEncoder});
 const base=()=>structuredClone(Vault.fresh());
