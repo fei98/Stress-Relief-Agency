@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#173e38">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Crect width='50' height='50' rx='12' fill='%231f594e'/%3E%3Cpath fill='%23ffda85' d='M6 13l19 9 19-9v24l-19 9-19-9zM25 1l3 7 7 3-7 3-3 7-3-7-7-3 7-3z'/%3E%3C/svg%3E">
-  <title>解压事务所 · 纸船归航</title>
+  <title>解压事务所 · 海边的新家</title>
   <style>/* STYLE */</style>
 </head>
 <body>
 <svg aria-hidden="true" style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></symbol>
   <symbol id="i-box" viewBox="0 0 40 40"><path d="M5 16v14l15 7 15-7V16M5 16l15 7 15-7m-15 7v14M5 16l-3-6 15 6 3 7 3-7 15-6-3 6M20 2v5M9 4l3 5M31 4l-3 5M24 28l7-3"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
@@ -22,17 +23,21 @@
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 6M3 4v6h6"/></symbol>
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h3l5-4v14l-5-4H4zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h3l5-4v14l-5-4H4zM16.5 9.5l5 5m0-5-5 5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="m10 2-1 2.5-2 .9-2.5-.7-2 3.6L4 10.2v3.6l-1.5 1.9 2 3.6 2.5-.7 2 .9 1 2.5h4l1-2.5 2-.9 2.5.7 2-3.6-1.5-1.9v-3.6l1.5-1.9-2-3.6-2.5.7-2-.9L14 2z"/><circle cx="12" cy="12" r="3.6"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="m3.5 6 8.5 7 8.5-7"/></symbol>
 </svg>
-<main id="app">
+<main id="app" aria-busy="true">
+  <div id="opening" role="status"><svg><use href="#i-box"/></svg><b>解压事务所</b><span>正在铺好工作台…</span></div>
   <header id="top">
-    <div id="brand"><svg><use href="#i-box"/></svg>解压事务所</div>
+    <div id="brand"><button id="profile" aria-label="个人中心" title="个人中心"><img id="portrait" alt=""><span>解压事务所<small id="profileHint">个人中心</small></span></button></div>
     <button id="back" class="cap" hidden title="返回委托簿" aria-label="返回委托簿"><svg><use href="#i-home"/></svg></button>
     <div id="playTitle" hidden><div><small id="num"></small><b id="levelName"></b></div><div id="progress"></div></div>
     <nav>
-      <span id="stars" title="累计获得的星星"><svg><use href="#i-star"/></svg><b id="starCount">0</b> / 150</span>
+      <span id="stars" title="累计获得的星星"><svg><use href="#i-star"/></svg><b id="starCount">0</b> / <span id="starLimit"></span></span>
       <button id="album" class="cap" title="纪念册" aria-label="打开纪念册"><svg><use href="#i-stamps"/></svg><span>纪念册</span></button>
       <button id="sound" class="cap"></button>
+      <button id="settings" class="cap" aria-label="设置" title="设置"><svg><use href="#i-gear"/></svg></button>
+      <button id="leaveLoop" hidden class="cap">继续</button>
       <button id="help" hidden class="cap" title="来信与目标" aria-label="来信与目标"><svg><use href="#i-help"/></svg></button>
       <button id="reset" hidden class="cap" title="重置这一步" aria-label="重置这一步"><svg><use href="#i-reset"/></svg></button>
     </nav>
@@ -53,7 +58,7 @@
       </article>
     </div>
     <div id="homeFooter">
-      <button id="all" class="minor"><svg><use href="#i-stamps"/></svg>全部 30 关</button>
+      <button id="all" class="minor"><svg><use href="#i-stamps"/></svg>委托目录</button>
       <button id="resume" class="yellow"></button>
     </div>
   </section>
@@ -62,8 +67,11 @@
       <canvas id="vista" aria-hidden="true"></canvas>
       <canvas id="board" tabindex="0" aria-label="操作台"></canvas>
       <div id="embed" hidden></div>
-      <button id="find" hidden title="拉出纸角" aria-label="向外拖动藏着的纪念物"><canvas width="110" height="116"></canvas></button>
       <div id="note" role="status" hidden></div>
+    </div>
+    <div id="linger" hidden>
+      <button class="minor" id="againStep"></button>
+      <button class="yellow" id="proceed"></button>
     </div>
     <footer id="playFoot">
       <div id="caption"><b id="goal"></b><span id="detail"></span></div>
@@ -71,6 +79,7 @@
     </footer>
   </section>
 </main>
+<input id="readBackup" type="file" accept=".json,application/json,text/plain" hidden>
 <dialog id="sheet" aria-labelledby="dialogTitle"><div id="inner"></div></dialog>
 <noscript>请开启 JavaScript 后重新打开游戏。</noscript>
 <script>

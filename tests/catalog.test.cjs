@@ -1,3 +1,4 @@
+// The archived v2 catalog is kept for regression tests and backup compatibility.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -6,7 +7,7 @@ const vm=require('node:vm');
 const root=path.join(__dirname,'..');
 const get=name=>fs.readFileSync(path.join(root,name),'utf8');
 const plan=get('docs/levels-01-30.md');
-const book=JSON.parse(get('game/levels.json'));
+const book=JSON.parse(get('game/levels.v2.json'));
 const {RouteKit,MachineKit}=vm.runInNewContext(get('game/routes.js')+'\n'+get('game/machines.js')+'\n;({RouteKit,MachineKit})');
 test('each of 30 entries maps to five documented goals and a playable handler',()=>{
   assert.equal(book.levels.length,30);

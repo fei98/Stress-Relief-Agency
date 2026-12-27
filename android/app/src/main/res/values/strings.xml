@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">解压事务所</string>
+    <string name="load_error">游戏页面加载失败。请重试，或更新 Android 系统 WebView 后重新打开。</string>
+    <string name="retry">重新加载</string>
+</resources>

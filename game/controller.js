@@ -1,36 +1,12 @@
-
-// Shared input, persistence and scene transitions. A tap never counts as a drag.
-let audio=null,effects=[],vistaFrame='';
-const frameLevel=()=>[1,2,3,15].includes(L.id);
+// Input and state transitions for both embedded scenes and workbench steps.
+let effects=[],vistaFrame='',practiceSource=null;
 const stat=()=>R.metrics[R.k];
 function metric(){return {moves:0,errors:0,first:null,chain:0}}
 function moveCount(ok=true,qualifies=ok,chain=0){
-  const m=stat();m.moves++;if(!ok)m.errors++;
+  const m=stat();m.moves++;if(!ok){m.errors++;beep('wrong')}
   if(m.first===null)m.first=qualifies;
-  m.chain=max(m.chain,chain);
-  beep(ok?'move':'wrong')
+  m.chain=max(m.chain,chain)
 }
-function soundLabel(){
-  $('sound').innerHTML=icon(db.sound?'sound':'mute');
-  $('sound').title=db.sound?'关闭音效':'开启音效';
-  $('sound').setAttribute('aria-label',$('sound').title);
-  $('sound').setAttribute('aria-pressed',String(!!db.sound))
-}
-function beep(type){
-  if(!db.sound)return;
-  try{
-    const Context=window.AudioContext||window.webkitAudioContext;
-    if(!Context)return;
-    audio=audio||new Context();
-    if(audio.state==='suspended')audio.resume().catch(()=>{});
-    const a=audio,f=a.createOscillator(),v=a.createGain();
-    const [b,e,t,vol]={move:[570,186,.066,.055],wrong:[181,89,.12,.061],collect:[550,1760,.127,.045],pop:[720,283,.05,.047],snap:[1250,320,.126,.08]}[type]||[550,220,.062,.056];
-    const when=a.currentTime;f.type='sine';f.frequency.setValueAtTime(b,when);f.frequency.exponentialRampToValueAtTime(e,when+t);
-    v.gain.setValueAtTime(.0001,when);v.gain.exponentialRampToValueAtTime(vol,when+.004);
-    v.gain.exponentialRampToValueAtTime(.0001,when+t);f.connect(v);v.connect(a.destination);f.start();f.stop(when+t+.02)
-  }catch{}
-}
-$('sound').onclick=()=>{db.sound=!db.sound;soundLabel();beep('move');send('sound');persist()};
 function burst(x,y,n=15,color=GOLD){
   if(reduced)return;
   for(let i=0;i<n;i++){
@@ -41,119 +17,173 @@ function burst(x,y,n=15,color=GOLD){
 }
 function solve(){
   if(advanceAt||R.finished)return;
-  elapsed();R.solved=true;advanceAt=performance.now()+(reduced?520:1350);
+  elapsed();R.solved=true;advanceAt=performance.now()+(reduced?600:T==='frost'?1950:1410);
   burst(360,366,28);beep('collect');
   feedback();persist();wake()
 }
+
 function enter(id,replay=false){
-  if(!BOOK.levels[id-1])return;
+  if(!Campaign.canEnter(db,id) || account.switching)return;
+  unlockAudio();
   if(active){cancelDrag();persist()}
   hideDialog();clearTransition();dropScene();pageMode(true);screen='play';
-  L=BOOK.levels[id-1];db.last=L.id;db.chapter=floor((L.id-1)/5);
-  const e=recordFor(L.id);
+  practiceSource=null;L=Campaign.level(id);db.last=L.id;db.chapter=Campaign.pageOf(id);
   const saved=replay?null:currentDraft(id);
-  R=saved||{k:0,s:null,metrics:L.steps.map(metric),found:false,assisted:false,seal:false,
-    time:0,variant:e.plays,previous:countOf(L.id),embedded:{},finished:false,solved:false};
-  if(!R.stepTimes)R.stepTimes=L.steps.map((_,i)=>i===R.k?R.time:0);
-  if(R.assisted&&!R.metrics.some(m=>m.helped))R.metrics[R.k].helped=true;
+  R=saved||{k:0,s:null,metrics:L.steps.map(metric),assisted:false,
+    time:0,variant:recordFor(id).plays,embedded:{},finished:false,solved:false,stepTimes:L.steps.map(()=>0)};
   db.drafts[id]=R;
   $('num').textContent=zero(L.id);$('levelName').textContent=L.name;
-  app.style.backgroundColor=climates[db.chapter][6];lastTime=performance.now();
-  startStep()
+  lastTime=performance.now();startStep()
 }
+
 function startStep(){
   clearTransition();Q=null;effects=[];dropScene();
-  T=L.steps[R.k].split('.')[0];
-  const legacy=frameLevel();
+  T=L.steps[R.k];
+  const frame=!!Campaign.embedded[T];
+  $('linger').hidden=true;
+  $('leaveLoop').hidden=!R.practice;
+  $('help').hidden=!!R.practice;
+  $('reset').disabled=false;
   $('hint').disabled=false;
-  $('embed').hidden=!legacy;canvas.hidden=legacy;$('vista').hidden=legacy;
-  $('progress').innerHTML=L.steps.map((v,i)=>'<i class="'+(i<R.k?'past':i===R.k?'now':'')+'"></i>').join('');
-  $('find').hidden=R.found||L.id===15;
-  $('playFoot').classList.toggle('embedded',legacy);
-  initTreasure();
-  if(legacy){
+  $('embed').hidden=!frame;canvas.hidden=frame;$('vista').hidden=frame;
+  app.classList.toggle('onBench',!frame);
+  $('progress').innerHTML=L.steps.map((_,i)=>'<i class="'+(i<R.k?'past':i===R.k?'now':'')+'"></i>').join('');
+  $('progress').hidden=L.steps.length===1;
+  $('playFoot').classList.toggle('embedded',frame);
+  $('playFoot').hidden=T==='console';
+  if(frame){
     engine=null;S=null;
-    $('playFoot').hidden=L.id===15;
-    if(!R.solved)loadScene();
-    else {completed();return}
+    if(!R.solved || L.pauses?.[R.k])loadScene();
+    else{stepForward();return}
   }else{
     engine=GAMES[T];
     if(!engine)throw new Error('Unknown game type '+T);
-    S=R.s||engine.init(L.id,L.steps[R.k]);R.s=S;engine.restore?.(S);
-    $('playFoot').hidden=false;
-    if(R.solved)advanceAt=performance.now()+450;
+    S=R.s||engine.init(L.id,T);R.s=S;engine.restore?.(S);
     feedback();sizeBoard();wake()
   }
+  if(R.solved)restOrProceed();
   persist()
 }
+// Keep the successful attempt in the durable slot. Extra rounds run independently,
+// so on a phone the player can leave at any moment without losing their score.
+function restOrProceed(){
+  advanceAt=0;
+  const pause=L.pauses?.[R.k];
+  if(!pause){stepForward();return}
+  $('playFoot').hidden=true;
+  $('leaveLoop').hidden=true;
+  $('help').hidden=false;
+  $('linger').hidden=false;
+  $('againStep').textContent=pause[0];
+  $('proceed').innerHTML=pause[1]+icon('right');
+  $('reset').disabled=true;
+  $('linger').classList.toggle('overBox',!!Campaign.embedded[T]);
+  if(!Campaign.embedded[T])sizeBoard()
+}
+function againStep(){
+  if(!active || !R.solved || !L.pauses?.[R.k])return;
+  unlockAudio();
+  if(!R.practice)practiceSource=R;
+  const variant=R.variant+1;
+  R={...practiceSource,practice:true,variant,s:null,solved:false,embedded:{},
+     stepTimes:practiceSource.stepTimes.slice(),metrics:practiceSource.metrics.map(m=>({...m}))};
+  R.metrics[R.k]=metric();
+  lastTime=performance.now();
+  startStep();
+  note('自由玩 · 这次不计分，随时可继续',2100)
+}
+function proceed(){
+  if(!active||R.finished||(!R.solved&&!R.practice)||!L.pauses?.[R.k])return;
+  cancelDrag(false);unlockAudio();
+  if(R.practice){
+    R=practiceSource;practiceSource=null;S=R.s
+  }
+  $('linger').hidden=true;
+  $('leaveLoop').hidden=true;$('help').hidden=false;$('reset').disabled=false;
+  stepForward()
+}
+$('againStep').onclick=againStep;
+$('proceed').onclick=$('leaveLoop').onclick=proceed;
 function resetStep(){
+  if(!active||R.finished||R.solved)return;
   cancelDrag();clearTransition();R.s=null;R.solved=false;R.metrics[R.k]=metric();
   screen='play';R.assisted=R.metrics.some(m=>!!m.helped);
-  if(L.id===15){send('reset');return}
-  if(frameLevel())R.embedded={};
+  if(T==='console'){send('reset');return}
+  R.embedded={};
   startStep()
 }
 function stepForward(){
   advanceAt=0;R.solved=false;
   if(R.k===L.steps.length-1){completed();return}
-  R.k++;R.s=null;lastTime=performance.now();startStep()
+  R.k++;R.s=null;R.embedded={};lastTime=performance.now();startStep()
 }
 function feedback(){
   if(!engine||!active||!R)return;
   $('hint').disabled=!!R.solved;
-  const a=engine.guide(S);
-  const act=L.actions.split('／')[R.k];
+  const a=engine.guide(S),act=L.actions[R.k];
   $('goal').textContent=R.solved?'✓ '+act+'完成':a[0];
-  $('detail').textContent=R.solved?(L.actions.split('／')[R.k+1]?'接下来 · '+L.actions.split('／')[R.k+1]:'委托完成，正在收信'):a[1];
+  $('detail').textContent=R.solved?(L.actions[R.k+1]?'接下来 · '+L.actions[R.k+1]:'委托完成，正在收信'):a[1];
   canvas.setAttribute('aria-label',act+'。'+a[0]+'。'+a[1])
 }
 function hint(answer=false){
-  if(L.id===15||R.solved||R.finished)return;
-  const tips=[
-    ['黄色拉片能让胶带先翘起。','从黄色拉片按住不松，顺着纸箱中缝一直往上拉到另一端。'],
-    ['看交叉处完整连续的是哪一层。','先拉交叉处压在上面的那条，沿箭头方向揭到底。红条是横拉，透明条是向上拉。'],
-    ['气泡相碰能合为一团。','找出能串起来的三颗，拖第一颗穿过后两颗直到离开卡片边缘。余下两颗再一起推出去。']
-  ];
-  const [a,b,c,d]=frameLevel()?['','',...tips[L.id-1]]:engine.guide(S);
+  if(T==='console'||R.solved||R.finished)return;
+  const tips=T==='box'?['','','左右两侧的黄耳指向不同方向。四条横封压着中间那条长胶带。','从两侧黄色拉片分别顺箭头横撕，先后不限。横封清掉后，从下方向上揭开中缝。松手后可以抓住翘边接着撕。']:engine.guide(S);
   if(answer){R.assisted=true;stat().helped=true;persist()}
   screen='hint';
-  popDialog(answer?'分步解法':'观察线索',L.name+' · '+L.actions.split('／')[R.k],
-    '<p class="intro">'+(answer?d:c)+'</p><p class="tips">'+(answer?'解法以本步初始状态为准。可以重置这一步，前面的进度会保留。':'查看分步解法只会影响本次独立解谜星，其他目标仍可获得。')+'</p>'+
+  popDialog(answer?'分步解法':'观察线索',L.name+' · '+L.actions[R.k],
+    '<p class="intro">'+(answer?tips[3]:tips[2])+'</p><p class="tips">'+(answer?'解法以这一步的初始状态为准。重试会保留前面的进度。':
+      L.goals.some(g=>g.unassisted)?'看分步解法会影响本次独立完成的星。重试这一步可以重新争取。':'使用提示不影响本关星星。')+'</p>'+
     actions(answer?btn('重试这步','reset','pale'):btn('看分步解法','answer','pale'),btn('继续玩','close')))
 }
 function dropScene(){
+  stopPeelAudio();
   if(child)child.remove();child=null;$('embed').replaceChildren()
 }
 function send(action){child?.contentWindow?.postMessage({channel:'sra-v2',action,on:!!db.sound},'*')}
+let kitchenParcel='';
+function cargo(){
+  if(!kitchenParcel){
+    const preview=surface(576,648,g=>{g.scale(.8,.8);GAMES.bowl.portrait(g)});
+    kitchenParcel=preview.toDataURL('image/webp',.94)
+  }
+  return kitchenParcel
+}
 function loadScene(){
   const f=document.createElement('iframe');child=f;
-  const pack=L.id===15?SCENES.repair:SCENES.parcel;
-  const config=JSON.stringify({...R.embedded,id:L.id,sound:db.sound,variant:R.variant}).replaceAll('<','\\u003c');
-  f.title=L.name;f.setAttribute('sandbox','allow-scripts');
-  f.srcdoc=pack.replace('__AGENCY_SCENE_BOOT__',()=>config);$('embed').append(f);
+  const pack=SCENES[Campaign.embedded[T]];
+  const config=JSON.stringify({...R.embedded,id:L.id,sound:db.sound,variant:R.variant,reduced,cargo:T==='box'?cargo():null}).replace(/</g,'\\u003c');
+  f.title=L.name;f.setAttribute('aria-busy','true');f.setAttribute('sandbox','allow-scripts');
+  f.srcdoc=pack.replace('__AGENCY_REDUCED__',String(!!reduced)).replace('__AGENCY_SCENE_BOOT__',()=>config);
+  $('embed').append(f);
   note('正在铺好工作台…',4600)
 }
 addEventListener('message',ev=>{
   const d=ev.data;
   if(!active||!child||ev.source!==child.contentWindow||d?.channel!=='sra-v2'||d.id!==L.id||R.finished)return;
-  if(d.ready){$('note').hidden=true;return}
+  if(d.fx==='peel'){
+    if(Number.isFinite(d.rate)&&Number.isFinite(d.strain))peelSound(clamp(d.rate,0,4),clamp(d.strain));
+    return
+  }
+  if(['pop','snap','tick','spark'].includes(d.fx)){beep(d.fx);return}
+  if(d.restart){resetStep();return}
+  if(d.ready){child.setAttribute('aria-busy','false');send('sound');if(!R.practice)$('note').hidden=true;return}
   if(d.raw&&typeof d.raw==='string'&&d.raw.length<75000){
     R.embedded={raw:d.raw,first:d.first,chain:d.chain};
     persist()
   }
   if(d.finished&&!R.solved){
-    if(L.id===15){
-      const f=d.flags;R.special=[f.peel,f.precise,f.film,f.bright,f.photo].map(Boolean);R.times=d.times
-    }else R.metrics[0]={moves:d.strokes,errors:0,first:!!d.quality,chain:d.quality?3:0};
-    elapsed();R.solved=true;$('hint').disabled=true;persist();advanceAt=performance.now()+(L.id===15?2000:1430);wake()
+    if(T==='console'){R.special=d.flags;R.times=d.times}
+    else{stat().moves=d.strokes;stat().first=!!d.quality}
+    elapsed();R.solved=true;$('hint').disabled=true;persist();
+    advanceAt=performance.now()+(reduced?480:T==='console'?1780:1130);wake()
   }
 });
 function sizeBoard(){
   if(!active||!engine)return;
   const a=$('stageArea').getBoundingClientRect(),k=min(a.width/720,a.height/810);
   if(k<=0)return;
-  const key=[db.chapter,a.width,a.height].join(',');
-  if(key!==vistaFrame){paintCover(db.chapter,$('vista'));vistaFrame=key}
+  const key=[a.width,a.height,devicePixelRatio].join(',');
+  if(key!==vistaFrame){paintBench($('vista'),T);vistaFrame=key}
   const px=min(2.7,devicePixelRatio||1);
   canvas.style.width=720*k+'px';canvas.style.height=810*k+'px';
   canvas.width=round(720*k*px);canvas.height=round(810*k*px);wake()
@@ -181,14 +211,14 @@ function tick(time){
   if(!active||document.hidden||modal.open||R.finished)return;
   clock=time/1000;
   const due=advanceAt&&time>=advanceAt;
-  if(due){stepForward();return}
+  if(due){restOrProceed();return}
   if(engine)paint();
   if(advanceAt||effects.length||(!reduced&&engine?.live?.(S)))wake()
 }
 function wake(){if(!raf)raf=requestAnimationFrame(tick)}
 canvas.addEventListener('pointerdown',ev=>{
   if(!engine||Q||R.finished||R.solved||ev.button!==0||!ev.isPrimary)return;
-  ev.preventDefault();const p=coords(ev),snapshot=JSON.stringify(S),m=JSON.stringify(stat());
+  unlockAudio();ev.preventDefault();const p=coords(ev),snapshot=JSON.stringify(S),m=JSON.stringify(stat());
   const q=engine.down(S,p);
   if(!q){wake();return}
   Q=Object.assign(q,{pointer:ev.pointerId,start:p,pos:p,prev:p,snapshot,ms:m,moved:false});
@@ -210,7 +240,7 @@ function cancelDrag(save=true){
   if(!Q)return;
   const q=Q;Q=null;
   if(!R.solved){
-    S=JSON.parse(q.snapshot);R.s=S;R.metrics[R.k]=JSON.parse(q.ms);
+    stopPeelAudio();S=JSON.parse(q.snapshot);R.s=S;R.metrics[R.k]=JSON.parse(q.ms);
     engine.restore?.(S)
   }
   canvas.style.cursor='grab';
@@ -220,46 +250,23 @@ function cancelDrag(save=true){
 function endDrag(ev){
   if(!Q||ev.pointerId!==Q.pointer)return;
   dragAt(ev);
-  if(!Q.moved){cancelDrag();note('按住物件拖动试试');return}
   const q=Q;
-  if(!R.solved)engine.up?.(S,q,q.pos);
+  if(!q.moved){
+    if(!engine.tap?.(S,q,q.pos)){cancelDrag();note('按住物件拖动试试');return}
+  }else if(!R.solved)engine.up?.(S,q,q.pos);
   Q=null;canvas.style.cursor='grab';feedback();persist();wake()
 }
 canvas.addEventListener('pointerup',endDrag);
 for(const name of ['pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(Q?.pointer===e.pointerId)cancelDrag()});
-function initTreasure(){
-  const el=$('find');if(el.hidden)return;
-  const left=(L.id+R.k)%2===0,side=left?'left':'right';
-  el.style.left=el.style.right='';el.style[side]='-12px';el.style.top=(14+((L.id*13+R.k*9)%56))+'%';
-  const g=el.querySelector('canvas').getContext('2d');g.clearRect(0,0,110,116);
-  turn(g,55,58,1,left?-.11:.11,()=>{
-    box(g,-48,-43,96,86,9,'#fce4ae');box(g,-39,-34,78,68,6,'#e7824e');
-    paw(g,left?13:-13,4,.8,'#fff4d6')
-  });
-  let grab=null;
-  el.onpointerdown=e=>{
-    if(grab||e.button!==0)return;e.preventDefault();el.setPointerCapture(e.pointerId);
-    grab={x:e.clientX,y:e.clientY,id:e.pointerId};
-  };
-  el.onpointermove=e=>{
-    if(!grab||grab.id!==e.pointerId)return;
-    const dx=clamp((e.clientX-grab.x)*(left?1:-1),0,90);
-    el.style[side]=(-12+dx)+'px'
-  };
-  el.onpointerup=e=>{
-    if(!grab||grab.id!==e.pointerId)return;
-    const drawn=(e.clientX-grab.x)*(left?1:-1);grab=null;el.style[side]='-12px';
-    if(drawn>=26)collect();else note('把爪印纸签往画面里抽')
-  };
-  el.onpointercancel=()=>{grab=null;el.style[side]='-12px'};
-  el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();collect()}}
+function suspend(){
+  cancelDrag();persist();lastTime=0;send('pause');
+  if(account.bound && !account.paused && db.sync?.dirty)account.sync()
 }
-function suspend(){cancelDrag();persist();lastTime=0;send('pause')}
 addEventListener('pagehide',suspend);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)suspend();else{if(active)lastTime=performance.now();wake()}
 });
-addEventListener('resize',()=>{if(active){cancelDrag();sizeBoard()}else paintCover(db.chapter)});
+addEventListener('resize',()=>{if(active){cancelDrag();sizeBoard()}else paintCover(Campaign.pages[db.chapter].chapter%climates.length)});
 modal.addEventListener('close',()=>{if(active&&!modal.open)wake()});
 addEventListener('keydown',e=>{
   if(modal.open)return;
@@ -267,4 +274,5 @@ addEventListener('keydown',e=>{
     if(e.code==='Escape')home();if(e.key==='h')$('hint').click();
   }else if(e.code==='ArrowRight'||e.code==='ArrowLeft')chapter(db.chapter+(e.code==='ArrowRight'?1:-1))
 });
-loadBook();soundLabel();pageMode(false);chapter(db.chapter);
+loadBook();initCenter();soundLabel();pageMode(false);chapter(db.chapter);
+app.setAttribute('aria-busy','false');

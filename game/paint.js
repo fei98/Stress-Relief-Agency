@@ -8,7 +8,7 @@ const dist=(a,b)=>hypot(a[0]-b[0],a[1]-b[1]);
 const mod=(i,n)=>((i%n)+n)%n;
 const rngFrom=s=>()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);
 const zero=n=>String(n).padStart(2,'0');
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const icon=id=>'<svg aria-hidden="true"><use href="#i-'+id+'"/></svg>';
 const CREAM='#fff1c2',GOLD='#ffcf63',WHITE='#fff8df',INK='#233d36',CORAL='#d75c3a',MINT='#81d6b5';
 function surface(w,h,fn){
@@ -169,6 +169,31 @@ function emblem(g,k,x,y,s=1){
     case '包':
       poly(g,[[0,-46],[43,-26],[43,21],[0,43],[-43,21],[-43,-26]],'#bc723e');poly(g,[[-43,-26],[0,-5],[43,-26],[0,-46]],'#f1c084');
       poly(g,[[-43,-26],[0,-5],[0,43],[-43,21]],'#dda363');poly(g,[[-19,-36],[23,-17],[23,2]],CREAM,9);break;
+    case '钢印':
+      dot(g,0,0,47,lin(g,-35,-39,46,27,'#c1bbac','#616967','#edf0df','#b2bab4','#747c79'));
+      ring(g,0,0,40,'#f9fae9',2);ring(g,0,1,36,'#57645e',2);
+      paw(g,0,5,.94,'#f7f9df');paw(g,0,3,.94,'#506159');break;
+    case '花模':
+      for(let n=0;n<6;n++){
+        const a=n*PI/3;
+        oval(g,24*cos(a),24*sin(a),23,17,'#f2b64c',a);
+        oval(g,24*cos(a),24*sin(a)-2,18,13,'#fff2bc',a)
+      }
+      dot(g,0,0,17,'#eb8f28');dot(g,-1,-2,12,'#ffcd3e');break;
+    case '柠檬挞':
+      for(let i=0;i<22;i++){
+        const a=i*TAU/22;
+        dot(g,cos(a)*39,sin(a)*39,8,'#ae5a26');
+        dot(g,cos(a)*39,sin(a)*39-3,8,'#e59733')
+      }
+      dot(g,0,-3,39,'#fff4ad');dot(g,0,-3,35,lin(g,-21,-24,29,26,'#ffda42','#ffaa15'));
+      for(let i=0;i<9;i++){
+        const a=i*TAU/9;
+        dot(g,cos(a)*30,sin(a)*30-2,9,'#d97728');
+        dot(g,cos(a)*30,sin(a)*30-4,9,'#fff4d3');
+        dot(g,cos(a)*30-2,sin(a)*30-6,5,'#fffdf2')
+      }
+      oval(g,-4,-5,10,6,'#e77133',.5);oval(g,8,-11,11,5,'#497a4b',-.8);break;
     case '掌机':
       box(g,-36,-45,72,93,11,'#9c947a');box(g,-36,-47,72,90,11,WHITE);box(g,-30,-39,60,43,5,INK);box(g,-25,-34,50,33,2,'#6e9a87');
       poly(g,[[-26,21],[-7,21]],INK,7);poly(g,[[-16,12],[-16,30]],INK,7);dot(g,14,24,7,'#efb03d');dot(g,24,14,7,red);break;
@@ -192,7 +217,6 @@ function pic(key,border=true){
   }
   return icons.get(code)
 }
-function ticketIcon(id){return (['包','纸船','月亮','信','灯塔','铃','花','火焰','齿轮','星星','鱼','贝壳','钥匙','灯塔','掌机','纸鸢','猫','花','钥匙','火焰','叶','太阳','齿轮','铃','星星','太阳','叶','月亮','雪','纸船'])[id-1]}
 function shadowBox(g,x,y,w,h,r,col,d=8){
   g.save();shade(g,.3,d,12);box(g,x,y,w,h,r,col);g.restore()
 }

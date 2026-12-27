@@ -52,23 +52,23 @@ function drawBlock(g,id,p,size){
 }
 function advanceLine(s,q,p){
   const {at,pick,step}=grid(s),i=pick(p);
-  if(i<0||i===q.last||i===s.line.at(-1)||dist(at(i),p)>step*.48)return;
+  if(i<0||i===q.last||i===s.line[s.line.length-1]||dist(at(i),p)>step*.48)return;
   q.last=i;
-  const tip=s.line.at(-1),adjacent=abs(floor(tip/s.n)-floor(i/s.n))+abs(tip%s.n-i%s.n)===1;
+  const tip=s.line[s.line.length-1],adjacent=abs(floor(tip/s.n)-floor(i/s.n))+abs(tip%s.n-i%s.n)===1;
   if(!adjacent)return;
   if(s.blocked.includes(i)){
     if(!q.error){q.error=true;beep('wrong');note('此处不通，往回拖可以退一步')}
     return
   }
-  if(s.line.at(-2)===i){if(L.id===21)q.error=true;s.line.pop();beep('move');feedback();return}
+  if(s.line[s.line.length-2]===i){if(L.id===21)q.error=true;s.line.pop();beep('move');feedback();return}
   if(s.line.includes(i))return;
   const n=s.marks.filter(v=>s.line.includes(v)).length;
   if(s.marks.includes(i)&&s.marks[n]!==i){note('先经过第 '+(n+1)+' 处标记');return}
-  if(i===s.route.at(-1)&&(n!==s.marks.length||(s.all&&s.line.length+1<s.n*s.n-s.blocked.length))){
+  if(i===s.route[s.route.length-1]&&(n!==s.marks.length||(s.all&&s.line.length+1<s.n*s.n-s.blocked.length))){
     note(s.all?'还要走亮其余格子，先别到终点':'先依序经过所有标记');return
   }
   s.line.push(i);beep('move');burst(...at(i),4);feedback();
-  if(i===s.route.at(-1)){
+  if(i===s.route[s.route.length-1]){
     q.counted=true;moveCount(!q.error);solve()
   }
 }
@@ -89,7 +89,7 @@ GAMES.path={
       const [x,y]=at(i),on=s.line.includes(i),closed=s.blocked.includes(i),mark=s.marks.indexOf(i);
       box(g,x-r,y-r,2*r,2*r,16,lin(g,x,y-r,x,y+r,on?'#7ec5ad':hi,on?'#529878':lo),'#c1f3de40',1.7);
       if(closed)drawBlock(g,id,[x,y],step);
-      else if(i===s.route.at(-1)){
+      else if(i===s.route[s.route.length-1]){
         turn(g,x,y,step/120,0,()=>{
           poly(g,[[-21,33],[-21,-34]],'#fdf0c1',6);
           poly(g,[[-18,-33],[30,-16],[-18,1]],'#ffae44');oval(g,-17,35,24,5,'#b7d8b7')
@@ -114,14 +114,14 @@ GAMES.path={
         else if(id===21)bloom(g,x,y,21,'#fff6b1');else dot(g,x,y,8,WHITE)
       }
     }
-    const tip=at(s.line.at(-1));if(!R.solved)ring(g,...tip,r*.81,'#fff4b2',4);
+    const tip=at(s.line[s.line.length-1]);if(!R.solved)ring(g,...tip,r*.81,'#fff4b2',4);
     traveler(g,id,tip,r);
     textAt(g,R.solved?'抵达了！':title+'　·　'+(s.all?'最后走到旗子':'按数字顺序到旗子'),360,724,24,CREAM)
   },
   down(s,p){
     const o=grid(s);
-    if(dist(p,o.at(s.line.at(-1)))>.72*o.step){note('从发亮的当前位置接着拖');return null}
-    return {last:s.line.at(-1),origin:s.line.join(',')}
+    if(dist(p,o.at(s.line[s.line.length-1]))>.72*o.step){note('从发亮的当前位置接着拖');return null}
+    return {last:s.line[s.line.length-1],origin:s.line.join(',')}
   },
   move(s,q,p){
     const n=Math.ceil(dist(q.prev,p)/13);
